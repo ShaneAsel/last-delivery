@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1046bb"><title>Last Delivery — One road, everyone draws</title>
+<meta name="description" content="Draw your ramp, launch with the crowd and keep the deliveries coming. A live multiplayer game.">
+<link rel="icon" href="/parcel.svg"><link rel="stylesheet" href="/style.css">
+</head><body><main id="ldWorld" aria-label="Last Delivery">
+<canvas id="wbPlay" role="img" aria-label="Drag to draw a yellow ramp across a bridge gap. Land between the flags. You can also use arrow keys."></canvas>
+<div class="top">
+<div>
+<div class="brand"><svg viewBox="0 0 46 34" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round" aria-hidden="true"><path d="M15 9 30 2 44 9 41 24 26 32 12 24Z M15 9 28 16 44 9 M28 16 26 32 M22 6 36 13 35 20 M0 14H11M4 20H9"/></svg>Last Delivery</div>
+<div class="online"><span class="lamp"></span><span id="wbOnline">Connecting…</span><span id="wbAI"></span></div>
+</div>
+<div class="phase"><b id="wbTime">—</b><span class="small" id="wbPhase">Drawing</span></div>
+<div class="right"><strong id="wbParcels">—</strong><span class="small">Parcels delivered</span><div id="wbRecord" class="record"></div></div>
+</div>
+<div class="bottom">
+<div class="feed" id="wbLog"></div>
+<div class="hint" role="status" aria-live="polite"><strong id="wbTitle">Your ramp</strong><span id="wbSub">Drag to aim between the flags</span></div>
+<div class="actions"><span class="small wide" id="wbGap">Connecting</span><div class="keys"><button class="cursor-interaction" id="wbSound" type="button" aria-label="Enable sound">Sound off</button><button class="cursor-interaction" id="wbLower" type="button" aria-label="Lower ramp">−</button><button class="cursor-interaction" id="wbHigher" type="button" aria-label="Raise ramp">+</button><button class="cursor-interaction" type="button" id="wbHelp" aria-label="How to play">Help</button></div></div>
+</div>
+
+<dialog id="instructions" aria-labelledby="guideTitle">
+<form method="dialog">
+<h1 id="guideTitle">Last Delivery</h1>
+<p>One public road. Ten seconds to draw. Everyone launches together.</p>
+<p><b>Drag toward the gap</b> to shape your yellow ramp. Aim the dotted path between the flags. The driver tries several speeds, then commits. Arrow keys adjust length and height.</p>
+<p>Each successful jump adds a parcel to the world total. Each gap with at least one delivery extends the shared distance record. A 70% success rate lights up the whole bridge.</p>
+<p>AI practice trucks fill quiet crossings. Only submitted player ramps count. Watching is free — leave your ramp untouched to sit out.</p>
+<p id="personal"></p><button>Back to the road</button>
+</form></dialog></main>
+<script type="module" src="/client.js"></script></body></html>

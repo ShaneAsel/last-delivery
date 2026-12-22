@@ -1,0 +1,51 @@
+import { chromium } from 'playwright'
+import { strict as assert } from 'node:assert'
+const browser=await chromium.launch({headless:true})
+const origin='http://127.0.0.1:8794'
+const errors=[]
+async function open(width,height,mobile=false){
+ const page=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile})
+ page.on('pageerror',e=>{errors.push(e);console.error(e)})
+ page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text())})
+ await page.goto(origin)
+ await page.waitForFunction(()=>document.querySelector('#wbOnline').textContent.includes('online'),null,{timeout:8000})
+ return page
+}
+try{
+ const desk=await open(1440,900),phone=await open(390,844,true)
+ await desk.waitForFunction(()=>document.querySelector('#wbOnline').textContent==='2 online')
+ const ready=page=>page.waitForFunction(()=>document.querySelector('#wbPhase').textContent==='Drawing'&&Number(document.querySelector('#wbTime').textContent)>5)
+ await ready(desk)
+ await desk.mouse.move(370,548);await desk.mouse.down()
+ for(let i=1;i<=15;i++)await desk.mouse.move(370+16*i,548-10*i)
+ await desk.mouse.up()
+ await phone.touchscreen.tap(167,418)
+ await desk.waitForTimeout(850)
+ await desk.screenshot({path:'/private/tmp/ld-game.png'})
+ await phone.screenshot({path:'/private/tmp/ld-phone.png'})
+ await desk.keyboard.press('ArrowUp')
+ await desk.getByText('Sound off',{exact:true}).click()
+ assert(await desk.getByText('Sound on',{exact:true}).isVisible())
+ await desk.getByText('Help',{exact:true}).click()
+ assert(await desk.locator('dialog').isVisible())
+ await desk.keyboard.press('Escape')
+ assert(!await desk.locator('dialog').isVisible())
+ await desk.waitForFunction(()=>document.querySelector('#wbPhase').textContent==='Jumping')
+ await desk.waitForTimeout(1100)
+ await desk.screenshot({path:'/private/tmp/ld-flight.png'})
+ await desk.waitForFunction(()=>document.querySelector('#wbPhase').textContent==='Next gap')
+ const results=await Promise.all([desk,phone].map(page=>page.locator('#wbSub').textContent()))
+ console.log('Recap',results);assert.equal(results[0],results[1]);assert.match(results[0],/of 2 delivered/)
+ await ready(desk)
+ await phone.close()
+ await desk.waitForFunction(()=>document.querySelector('#wbOnline').textContent==='1 online')
+ await desk.context().setOffline(true)
+ await desk.waitForTimeout(600)
+ await desk.context().setOffline(false)
+ await desk.waitForFunction(()=>document.querySelector('#wbOnline').textContent==='1 online')
+ await desk.setViewportSize({width:1280,height:720})
+ await desk.waitForTimeout(300)
+ await desk.screenshot({path:'/private/tmp/ld-wide.png'})
+ assert.deepEqual(errors,[])
+ console.log('Two browsers, pointer and touch, keyboard, dialog, identical score and leave passed')
+} finally {await browser.close()}

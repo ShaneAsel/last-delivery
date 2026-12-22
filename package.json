@@ -1,0 +1,19 @@
+{
+  "name": "last-delivery",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8795 --persist-to .wrangler/play",
+    "dev:test": "wrangler dev --port 8794",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser.js",
+    "test:room": "node test/room.js",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.92.0",
+    "ws": "8.18.0",
+    "playwright": "1.62.1"
+  }
+}
