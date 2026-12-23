@@ -1,9 +1,9 @@
-import {clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,route,ramp,alias,starter} from './game.js'
+import {clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,ramp,alias,starter} from './game.js?course=1'
 const pi=Math.PI
 const root=document.getElementById('ldWorld'),get=k=>root.querySelector('#wb'+k),canvas=get('Play'),c=canvas.getContext('2d'),paper=document.createElement('canvas'),p=paper.getContext('2d')
 const opt={ink:'#1046bb',highlight:'#ffdf55',traces:95,tags:11,grid:true}
 const snow='#eef7ff',blue='#a9d9ff',pal=['#9deaff','#efbaff','#ffb69b','#a2fff4','#ffc4e0','#c0ccff','#f2f9ff']
-let D,H,B,R,rise=1,portrait=false,road=route(1),small,tagSize,world=null,lock=null,elapsed=0,start=0,myId=0
+let D,H,B,R,deck,rise=1,portrait=false,road,small,tagSize,world=null,lock=null,elapsed=0,start=0,myId=0
 let me=starter(),confirmed=null,submitted=false,held=false,anchor=null,dirty=false,online=0
 let socket,retry=600,frameTime=0,lastSent=0,offset=0,lastPing=0,played='',muted=true,audio
 const people=new Map(),bots=[],key=crypto.randomUUID(),reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -24,6 +24,7 @@ function bridge(){
  B=Math.round(H*(portrait?.54:.61))
  // Only the drafting projection changes. Identical inputs have identical landings.
  rise=portrait ? clamp(1,2.55,(B-H*.28)/320) : clamp(.72,1,H/683)
+ deck=B-road.lift*rise
  const ink=opt.ink
  root.style.setProperty('--yellow',opt.highlight);root.style.background=ink
  canvas.width=paper.width=D*1200;canvas.height=paper.height=D*H
@@ -34,25 +35,25 @@ function bridge(){
  for(let j=B%100-100;j<H;j+=20)line(p,[0,j,1200,j],(j-B)%100?'#cfebff15':'#dcf6ff2d',(j-B)%100?.72:1)
  for(let i=0;i<1200;i+=100)for(let j=B%100;j<H;j+=100){line(p,[i-4,j,i+4,j],'#bceaff59',1);line(p,[i,j-4,i,j+4],'#bceaff59',1)}
  }
- for(const [x,end] of [[0,L],[R,1200]]){
-  box(p,x,B,end-x,14,'#dcf5ff1e')
-  line(p,[x,B,end,B],snow,2.2);line(p,[x,B+14,end,B+14],blue,1.2)
-  for(let t=x;t<end-12;t+=8)line(p,[t,B+13,t+12,B+1],'#d0edffad',.87)
+ for(const [x,end,base] of [[0,L,B],[R,1200,deck]]){
+  box(p,x,base,end-x,14,'#dcf5ff1e')
+  line(p,[x,base,end,base],snow,2.2);line(p,[x,base+14,end,base+14],blue,1.2)
+  for(let t=x;t<end-12;t+=8)line(p,[t,base+13,t+12,base+1],'#d0edffad',.87)
   const count=Math.floor((end-x)/75),size=(end-x)/count
   for(let i=0;i<count;i++){
-   const a=x+i*size,z=a+size,bot=B+84
-   line(p,[a,B+14,a,bot,z,bot,z,B+14],blue,1.3)
-   line(p,[a+6,B+19,z-6,bot-5,z-6,B+19,a+6,bot-5,a+6,B+19],'#a2daffc9',1)
-   for(let t of [a+5,z-5])for(let y of [B+20,bot-5])dot(p,t,y,2,ink,blue)
+   const a=x+i*size,z=a+size,bot=base+84
+   line(p,[a,base+14,a,bot,z,bot,z,base+14],blue,1.3)
+   line(p,[a+6,base+19,z-6,bot-5,z-6,base+19,a+6,bot-5,a+6,base+19],'#a2daffc9',1)
+   for(let t of [a+5,z-5])for(let y of [base+20,bot-5])dot(p,t,y,2,ink,blue)
   }
-  line(p,[x,B+89,end,B+89],blue)
+  line(p,[x,base+89,end,base+89],blue)
   const pier=x===0?end-88:x+88
-  for(let i=0;i<8;i++)line(p,[pier-45+i*11,B+90,pier-51+i*11,B+147],'#cdeeff55',.95,[4,4])
-  line(p,[x,B-19,end,B-19],'#b0ddff7a',.95,[12,5,2,5])
+  for(let i=0;i<8;i++)line(p,[pier-45+i*11,base+90,pier-51+i*11,base+147],'#cdeeff55',.95,[4,4])
+  line(p,[x,base-19,end,base-19],'#b0ddff7a',.95,[12,5,2,5])
  }
- const dy=B+(portrait?151:111)
+ const dy=Math.max(B,deck)+(portrait?151:111)
  for(const x of [L,R]){
-  line(p,[x,B-14,x,dy+12],'#c3e6ffae',1,[4,4])
+  line(p,[x,(x===L?B:deck)-14,x,dy+12],'#c3e6ffae',1,[4,4])
   const s=x===L?1:-1
   line(p,[x,dy,x+15*s,dy-4,x+15*s,dy+4,x,dy],'#d6edffce',1)
  }
@@ -61,11 +62,28 @@ function bridge(){
  label(p,((R-L)/10).toFixed(1)+' m',mid,dy+6,'#def0ff',small?Math.min(41,14400/root.clientWidth):17,'center')
  for(const x of [R,R+road.width]){
   const flag=portrait?86:59
-  line(p,[x,B,x,B-flag],snow,portrait?3:2)
-  poly(p,[x,B-flag,x+Math.sign(road.wind||1)*flag*.42,B-flag*.82,x,B-flag*.65],snow)
-  dot(p,x,B,4,ink,snow,1.6)
+  line(p,[x,deck,x,deck-flag],snow,portrait?3:2)
+  poly(p,[x,deck-flag,x+Math.sign(road.wind||1)*flag*.42,deck-flag*.82,x,deck-flag*.65],snow)
+  dot(p,x,deck,4,ink,snow,1.6)
  }
- for(let i=0;i<11;i++)line(p,[R+i*road.width/11,B-3,R+i*road.width/11+10,B-3],snow,3)
+ for(let i=0;i<11;i++)line(p,[R+i*road.width/11,deck-3,R+i*road.width/11+10,deck-3],snow,3)
+ if(road.lift!==0){
+  const delta=(road.lift>0?'+':'')+(road.lift/10).toFixed(1)+' m'
+  label(p,delta,R+road.width/2,deck-(portrait?114:78),snow,portrait?34:17,'center')
+ }
+ if(road.mast){
+  const {x,height}=road.mast,top=B-height*rise,base=dy-20,half=portrait?15:11
+  const accent='#ffb891'
+  // The top of the striped cap is the clearance line for the wheel path.
+  poly(p,[x-half,top,x+half,top,x+half,base,x-half,base],ink)
+  for(let y=top+15;y+half*2<base;y+=half*2){
+    line(p,[x-half,y,x+half,y+half*2,x-half,y+half*2,x+half,y],accent,1.45)
+  }
+  for(const dx of [-half,half])line(p,[x+dx,top,x+dx,base],accent,2.2)
+  box(p,x-half-4,top,half*2+8,14,accent)
+  for(let d=-half;d<half;d+=9)line(p,[x+d-3,top+12,x+d+3,top+2],ink,3)
+  dot(p,x,top-9,4,accent)
+ }
  for(let i=0;i<14;i++){
   const y=B-i*17*rise;line(p,[L-12,y,L-12+(i%5===0?16:7),y],'#e3f3ff99')
   if(i%5===0&&i>0&&!small)label(p,(i*1.7).toFixed(1),L-22,y+5,'#c1e3ffac',13,'right')
@@ -108,6 +126,7 @@ function arrow(x,y,col,tag,local=false){
 }
 
 function resize(){
+ if(!road)return
  small=root.clientWidth<=760
  portrait=small&&root.clientHeight>root.clientWidth
  held=false;previous=null
@@ -151,7 +170,7 @@ function newRound(packet){
  }else previous=null
  start=packet.start;world=packet.world;lock=null
  people.clear();held=false;dirty=false;submitted=false;confirmed=null;played=''
- road=route(world.round);R=road.right
+ road=world.road;R=road.right
  me=starter()
  initBots();resize()
  get('Gap').textContent='Crossing '+String(world.round).padStart(3,'0')
@@ -170,7 +189,7 @@ function applyRows(rows,final){
  }
 }
 function connect(){
- const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live')
+ const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live?course=1')
  ws.onopen=()=>{lastPing=performance.now();ws.send(key)}
  ws.onmessage=e=>{
   if(socket!==ws)return
@@ -307,8 +326,12 @@ function drafts(others){
  }
  const named=[],ghost=[];const bounds=[
   [me.x-7,f.y(f.x)-7,me.x+65*sz,f.y(f.x)+45*sz],
-  [R-38,B-(portrait?94:67),R+road.width+38,B+12]
+  [R-60,deck-(portrait?150:100),R+road.width+60,deck+12]
  ]
+ if(road.mast){
+  const {x,height}=road.mast
+  bounds.push([x-24,B-height*rise-20,x+24,B+90])
+ }
  for(const [x,y,ink,tag] of tags){
    const box=[x-3,y-3,x+(32+tag.length*9.25)*sz,y+42*sz]
    if(bounds.some(z=>box[0]<z[2]+5&&box[2]>z[0]-5&&box[1]<z[3]+4&&box[3]>z[1]-4)){
@@ -327,25 +350,26 @@ function drafts(others){
 }
 function fly(f,t,col,local){
  if(t<0||(!local&&t>1.08))return
- const end=f.hit<R?Math.min(f.hit+92,R-20):Math.min(f.hit+55,1150)
+ const end=f.blocked?road.mast.x:f.hit<R?Math.min(f.hit+92,R-20):Math.min(f.hit+55,1150)
  const x=180+(end-180)*Math.min(1,t)
- const grounded=x>=f.hit&&f.hit>=R
- let y=grounded?B:f.y(x)
+ const grounded=!f.blocked&&x>=f.hit&&f.hit>=R
+ let y=grounded?deck:f.y(x)
  let angle=grounded?0:Math.atan((f.y(x+1)-f.y(x-1))/2)
  if(grounded&&t<1)y+=3*Math.sin((x-f.hit)*.17)*Math.exp(-(x-f.hit)*.04)
- if(!f.ok&&t>.89){
-  if(t>1.09){
+ const crash=f.blocked?1:.89
+ if(!f.ok&&t>crash){
+  if(t>crash+.2){
    if(local&&!reduce.matches){
-    const k=(t-1.09)*.6
+    const k=(t-crash-.2)*.6
     for(let j=0;j<16;j++){
       const u=x+Math.sin(j*2.4)*k*142
-      const v=B-k*260*(.6+.5*Math.cos(j*2.4))+k*k*420
+      const v=(f.blocked?f.y(end):deck)-k*260*(.6+.5*Math.cos(j*2.4))+k*k*420
       if(v<H-90)box(c,u,v,4+j%5,4+j%4,col)
     }
    }
    return
   }
-  y+=((t-.89)*80)**2;angle+=(t-.89)*12
+  y+=((t-crash)*80)**2;angle+=(t-crash)*12
  }
  if(y>H-75)return
  truck(x,y,angle,col,local?1.06:.46,local)
@@ -355,11 +379,11 @@ function result(others,t){
  const done=t>=FLIGHT
  if(done&&lock.bonus){
    const n=reduce.matches?0:(t-FLIGHT)/2200
-   box(c,R,B-5,road.width,10,opt.highlight)
+   box(c,R,deck-5,road.width,10,opt.highlight)
    for(let i=0;i<75;i++){
      const phase=i*17.3
      const u=(n+i*.147)%1
-     box(c,R+road.width/2+Math.cos(phase)*175*u,B-230*u*(1-u)*3,4,6,i%3?opt.highlight:snow)
+     box(c,R+road.width/2+Math.cos(phase)*175*u,deck-230*u*(1-u)*3,4,6,i%3?opt.highlight:snow)
    }
  }
  if(!reduce.matches||done){
@@ -377,7 +401,7 @@ function result(others,t){
   stroke(f,opt.highlight,portrait?6:4)
   fly(f,reduce.matches?1:t/2410,opt.highlight,true)
   if(done&&!f.ok){
-   const x=Math.min(f.hit,1180),y=B-9,k=portrait?15:9
+   const x=f.blocked?road.mast.x:Math.min(f.hit,1180),y=(f.blocked?f.y(x):deck)-9,k=portrait?15:9
    line(c,[x-k,y-k,x+k,y+k],'#ffad8a',5)
    line(c,[x-k,y+k,x+k,y-k],'#ffad8a',5)
   }
@@ -427,7 +451,7 @@ function view(){
   drafts(others)
   const wind=road.wind===0?'Calm':(road.wind<0?'Headwind ':'Tailwind ')+Math.abs(road.wind)+' km/h'
   message(!submitted?'Build your ramp  ·  '+wind:dirty||!confirmed?'Drawing…':(me.h/10).toFixed(1)+' m high  ·  '+wind,
-    !submitted?(touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags'):
+    !submitted?(road.mast?'Clear the striped tower':touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags'):
     'Driver '+model(me).speed+' km/h  ·  Target '+(road.width/10).toFixed(1)+' m')
  }else if(lock){
   result(others,elapsed-DRAW)
@@ -437,7 +461,7 @@ function view(){
    if(run){
     const short=run.hit<R
     const miss=short?R-run.hit:run.hit-R-road.width
-    result=run.ok?'+1  Parcel delivered':(Math.max(1,Math.round(miss))/10).toFixed(1)+' m '+(short?'short':'too far')
+    result=run.ok?'+1  Parcel delivered':run.blocked?'Clipped the tower':(Math.max(1,Math.round(miss))/10).toFixed(1)+' m '+(short?'short':'too far')
    }
    message(result,people.size?lock.saved+' of '+people.size+' delivered'+(lock.bonus?'  ·  Bonus!':''):'Draw next round to launch')
   }else message(confirmed?'Follow your yellow truck':'Watching this round',confirmed?people.size+' player ramps':'No ramp submitted')
@@ -461,4 +485,4 @@ document.addEventListener('visibilitychange',()=>{
 })
 window.addEventListener('pageshow',e=>{if(e.persisted&&socket.readyState===WebSocket.CLOSED)connect()})
 new ResizeObserver(resize).observe(root)
-R=route(1).right;resize();c.drawImage(paper,0,0,1200,H);connect();requestAnimationFrame(frame)
+connect();requestAnimationFrame(frame)

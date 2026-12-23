@@ -1,10 +1,13 @@
 import { DurableObject } from 'cloudflare:workers'
-import { DRAW, ROUND, score, valid, route } from './public/game.js'
+import { DRAW, ROUND, LEFT, score, valid } from './public/game.js'
+
+import { generate } from './generator.js'
 
 export default {
   fetch(request,env) {
     const url = new URL(request.url)
     if(url.pathname!=='/live')return new Response('Not found',{status:404})
+    if(url.searchParams.get('course')!=='1')return new Response('Reload Last Delivery',{status:426})
     if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket required',{status:426})
     if(request.headers.get('Origin')!==url.origin)return new Response('Origin mismatch',{status:403})
     return env.LOBBY.getByName('world').fetch(request)
@@ -24,6 +27,8 @@ export class Lobby extends DurableObject {
     this.sql = ctx.storage.sql
     this.sql.exec('CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, data TEXT)')
     this.world = JSON.parse(this.sql.exec('SELECT data FROM world WHERE id=1').toArray()[0]?.data ?? 'null') ?? initial
+    // Upgrade existing records in place without resetting the lobby's scores.
+    if(!this.world.road)this.world={...this.world,road:generate(this.world.round).road}
     this.start=0
   }
   fetch(request) {
@@ -82,6 +87,7 @@ export class Lobby extends DurableObject {
   }
   sleep(){
     clearInterval(this.timer);this.timer=null
+    if(this.lock)this.world=this.next
     this.start=0;this.lock=null
     this.people.clear();this.events=[];this.dirty.clear()
   }
@@ -99,12 +105,15 @@ export class Lobby extends DurableObject {
   advance(now){
     if(!this.lock&&now-this.start>=DRAW){
       const rows=Array.from(this.drawings.values())
-      const {saved,feature,bonus}=score(rows,this.world.round)
-      const meters=saved?this.world.meters+(route(this.world.round).right-300):(rows.length?0:this.world.meters)
+      const {saved,feature,bonus}=score(rows,this.world.road)
+      const meters=saved?this.world.meters+(this.world.road.right-LEFT):(rows.length?0:this.world.meters)
       this.lock={saved,feature,bonus,meters,record:Math.max(meters,this.world.record),total:this.world.total+saved}
       const archive=feature?[this.drawings.get(feature),...this.world.archive].slice(0,4):this.world.archive
-      this.next={round:this.world.round+1,meters,record:this.lock.record,total:this.lock.total,archive}
-      if(rows.length)this.sql.exec('INSERT OR REPLACE INTO world (id,data) VALUES(1,?)',JSON.stringify(this.next))
+      // Prepare the next playtested course during the jump, before drawing opens.
+      const round=this.world.round+1
+      const {road}=generate(round)
+      this.next={round,road,meters,record:this.lock.record,total:this.lock.total,archive}
+      this.sql.exec('INSERT OR REPLACE INTO world (id,data) VALUES(1,?)',JSON.stringify(this.next))
       this.send({type:'lock',rows,lock:this.lock,round:this.world.round})
       this.dirty.clear()
     }

@@ -3,7 +3,8 @@ import { chromium, webkit } from 'playwright'
 import { readFile } from 'node:fs/promises'
 
 const config=JSON.parse(await readFile(new URL('../wrangler.jsonc',import.meta.url),'utf8'))
-const url='https://'+config.routes[0].pattern
+const url=process.argv[2]||'https://'+config.routes[0].pattern
+import {generate} from '../generator.js'
 const sessions=[]
 const errors=[]
 try{
@@ -25,10 +26,18 @@ try{
   console.log(engine.name(),url,await page.title(),res.status())
  }
  for(const {page} of sessions)await page.waitForFunction(()=>parseInt(document.querySelector('#wbOnline').textContent)>=2)
- await sessions[0].page.waitForTimeout(16100)
+ await sessions[0].page.waitForTimeout(16400)
  const [a,b]=sessions
  const shared=a.seen.find(m=>m.type==='round'&&b.seen.some(n=>n.type==='round'&&n.start===m.start))
  assert(shared,'both clients received the same round')
+ assert.deepEqual(shared.world.road,b.seen.find(n=>n.type==='round'&&n.start===shared.start).world.road)
+ assert.deepEqual(shared.world.road,generate(shared.world.round).road)
+ for(const session of sessions){
+  const initial=session.seen.find(m=>m.type==='hello')
+  assert.deepEqual(initial.world.road,generate(initial.world.round).road)
+  assert.notDeepEqual(shared.world.road, initial.world.road)
+ }
+ console.log('Both browsers received crossing',shared.world.round,shared.world.road)
  assert.notEqual(a.seen[0].id,b.seen[0].id)
  assert.deepEqual(errors,[])
  console.log('Shared start and distinct players confirmed. No drawings or score changes submitted.')

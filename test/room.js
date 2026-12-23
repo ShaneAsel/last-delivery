@@ -16,7 +16,7 @@ async function until(predicate){
 }
 try{
  for(let i=0;i<count;i++){
-  const ws=new WebSocket(origin.replace('http','ws')+'/live',{origin})
+  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=1',{origin})
   const client={ws}
   clients.push(client)
   ws.on('open',()=>ws.send(crypto.randomUUID()))
@@ -34,6 +34,11 @@ try{
  const first=clients[0]
  await until(()=>Date.now()-first.start<3000)
  const n=first.world.round
+ assert(first.world.road)
+ for(const c of clients){
+   assert.equal(c.start,first.start)
+   assert.deepEqual(c.world.road,first.world.road)
+ }
  const ids=new Set(clients.map(c=>c.id))
  assert.equal(ids.size,count)
  for(let tick=0;tick<10;tick++){
@@ -48,10 +53,14 @@ try{
  const {rows,lock}=first.final
  assert.equal(rows.length,count)
  assert.deepEqual(rows.map(r=>r[2]).sort(),clients.map((_,i)=>i%5===0?36:127).sort())
- assert.equal(lock.saved,score(rows,n).saved)
+ assert.equal(lock.saved,score(rows,first.world.road).saved)
  for(const c of clients)assert.deepEqual(c.final,first.final)
  first.ws.send(JSON.stringify([n,500,100,0]))
  await until(()=>clients.every(c=>c.world.round===n+1))
- for(const c of clients)assert.equal(c.world.total,lock.total)
+ for(const c of clients){
+  assert.equal(c.world.total,lock.total)
+  assert.deepEqual(c.world.road,first.world.road)
+  assert.equal(c.start, first.start)
+ }
  console.log({count,round:n,sent,receivedBytes:bytes,total:lock.total,saved:lock.saved})
 } finally {for(const {ws} of clients)ws.close()}

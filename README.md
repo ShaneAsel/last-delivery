@@ -10,11 +10,19 @@ Use Bun and Node 22 or newer. Run `bun install --frozen-lockfile`, then `bun run
 
 Drag toward the gap during the ten-second countdown. The end of the stroke sets ramp length and height. The last part of the drag influences the launch angle. On a phone, slide below the bridge to make fine adjustments without covering the ramp. Tap the ramp area to set the tip directly. Use the + and − controls or arrow keys for adjustments. Your line and truck are yellow. Every crossing starts with a short ramp. With no input your truck stays parked and you watch the crossing. The dotted arc shows the opening of the jump only. The recap shows how far you missed the landing by. Open Help for the rules and personal delivery count. Audio starts muted.
 
-The crossing takes 15 seconds, including 2.8 seconds for the jump and 2.2 seconds for results. Gaps of 43.6–67.2 m, landing zones of 6.0–8.8 m and wind from a 9 km/h headwind to an 11 km/h tailwind change across 280 combinations. A successful crossing adds its span to a shared distance streak. If all submitted drawings miss, the streak resets. Empty crossings leave the score alone. A 70% success rate triggers a visual celebration. The closest landing gets credit, and four recent leading ramps leave faint traces.
+The crossing takes 15 seconds, including 2.8 seconds for the jump and 2.2 seconds for results. The server generates a new crossing each round. Read the signed elevation above the flags and clear any striped tower on the way across. A successful crossing adds its span to a shared distance streak. If all submitted drawings miss, the streak resets. Empty crossings leave the score alone. A 70% success rate triggers a visual celebration. The closest landing gets credit, and four recent leading ramps leave faint traces.
+
+## Generated crossings and AI playtesting
+
+The server uses the crossing number to seed a deterministic search. It draws gap lengths from 43.0 to 68.7 m and target widths from 6.0 to 8.8 m. Landings can be up to 4.8 m lower or 6.8 m higher than the launch deck. Wind ranges from an 11 km/h headwind to a 12 km/h tailwind. Longer crossings can have a striped tower. Your wheel path must pass above the cap at the center of the tower. The game uses the descending intersection with the landing height for scoring.
+
+The playtester runs the same three-speed driver and trajectory equations as a live submission. It checks the default ramp and 17 steps of the phone height control. The first two positions must fall short and at least two adjacent positions must succeed, with six winning positions at most. Candidates that pass this screen face 2,048 simulated shots spanning 16 ramp lengths, 32 heights and four launch bends. Between 12% and 28% must land. A tower must stop at least 40 probes. These are simulation criteria, not a predicted human win rate. After 16 rejected candidates the server playtests a known reference course as a fallback. There is no external inference call or training job.
+
+Only the server generates crossings. The lobby stores the accepted geometry and existing scores together, then sends that geometry and the same start time to new arrivals, reconnecting players and everyone at the round change. Devices scale the drawing to fit their screen. They cannot choose their own course or report a successful delivery. The protocol version keeps tabs with obsolete scoring code out of the live round. Refresh any tab that was already open before the procedural release.
 
 ## Architecture
 
-- One Cloudflare Worker serves static files and upgrades same-origin WebSockets at `/live`. A SQLite-backed Durable Object named `world` coordinates every real player.
+- One Cloudflare Worker serves static files and upgrades same-origin WebSockets at `/live?course=1`. A SQLite-backed Durable Object named `world` coordinates every real player.
 - The server owns the clock, bounds checks, lock, scores and records. Each tab has a random session ID. A dropped socket can reconnect to the same active round. One accepted ramp per ID counts. The public names are generated. There is no account system or paid model API.
 - The client draws immediately, sending changed geometry every 500 ms at most, tightening to 215 ms in the final 350 ms to catch late adjustments. The server batches updates every 200 ms and sends everyone the same final list. Clock synchronization is approximate. The most recent submission the server receives before lock is final.
 - The driver compares candidate trajectories, favors the middle of the target and accounts for wind and speed changes. The truck is a stylized projectile with a geometric touchdown test. No external inference service or detailed tire and cargo simulation is involved.
@@ -23,23 +31,24 @@ The crossing takes 15 seconds, including 2.8 seconds for the jump and 2.2 second
 
 ## Verification
 
-Run `bun run test` for the deterministic physics and scoring tests. Run `bun run build` to make a Wrangler deployment dry run. The dry run uses local files only.
+Run `bun run test` for deterministic generation, playtesting, obstacle, physics and scoring tests. Run `bun run build` to make a Wrangler deployment dry run. The dry run uses local files only.
 
 For integration checks, start `bun run dev:test` in another terminal. This separate test lobby uses port 8794 and the default Wrangler storage. Keep other tabs off that port. Run the following commands sequentially.
 
-- `node test/room.js 318` opens 318 local WebSockets, changes each drawing ten times, compares every locked result and verifies the next round.
+- `node test/room.js 318` opens 318 local WebSockets, changes each drawing ten times, compares the active course and every locked result and verifies the next round.
 - `node test/browser.js` runs desktop and phone-sized Chromium contexts with Playwright. Install its Chromium binary first if necessary using `bunx playwright install chromium`. Screenshots go to the temporary folder on macOS.
 - `node test/mobile.js` checks touch input, control sizes, overlays and rotation across 12 viewports in Chromium and WebKit. Install WebKit with `bunx playwright install webkit`. Pass the game URL as an argument to check the published layout as a spectator.
 - `node test/difficulty.js` checks one spectator, a deliberate miss, a win with touch controls, the shared score and a fresh start.
-- `node test/rejoin.js` checks reconnection and invalid submissions. Run this with a fresh round and allow a round to finish before other checks.
+- `node test/terrain.js` uses local test fixtures to render steep climbs and drops with towers at phone and desktop sizes.
+- `node test/rejoin.js` checks course and clock continuity after reconnection and invalid submissions. Run this with a fresh round and allow a round to finish before other checks.
 
 These checks establish local behavior. Production capacity depends on geography, timing, fan-out and provider limits. Benchmark production latency and watch for overloaded responses before a large launch.
 
 ## Deployment
 
-Published December 22, 2026 on Cloudflare Workers as [jump.asel.one](https://jump.asel.one/), with Static Assets and one SQLite-backed Durable Object. Difficulty update `34263b57-eda7-4005-9fea-0680a10419d4`. The custom domain is configured in `wrangler.jsonc`. The workers.dev and preview URLs are disabled. No application secrets are needed.
+Published December 22, 2026 on Cloudflare Workers as [jump.asel.one](https://jump.asel.one/), with Static Assets and one SQLite-backed Durable Object. Procedural release `79e2d36c-7e7b-44ad-8394-29b9cd7dafc1`. The custom domain is configured in `wrangler.jsonc`. The workers.dev and preview URLs are disabled. No application secrets are needed.
 
-For an authorized release, run `bun run build` for a dry run, then `bun run deploy`. Verify the production lobby with `node test/release.js`. It checks distinct WebKit and Chromium connections and a shared round start without submitting drawings. Keep the load test on localhost.
+For an authorized release, run `bun run build` for a dry run, then `bun run deploy`. Verify the production lobby with `node test/release.js`. It checks distinct WebKit and Chromium connections and matching generated courses and a shared round start without submitting drawings. Keep the load test on localhost.
 
 ## Hosting estimate
 
