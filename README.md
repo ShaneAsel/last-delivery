@@ -2,15 +2,15 @@
 
 [Play Last Delivery](https://jump.asel.one/)
 
-A shared blueprint where the crowd draws the road. Every active player gets a truck and one parcel. The driver tries seven approach speeds, then commits to a jump through the current wind. A landing between the flags adds one parcel to the world total.
+A shared blueprint where the crowd draws the road. Every active player gets a truck and one parcel. The driver chooses between 98, 100 and 102 km/h, then commits to a jump through the current wind. A landing between the flags adds one parcel to the world total.
 
 ## Play locally
 
 Use Bun and Node 22 or newer. Run `bun install --frozen-lockfile`, then `bun run dev`. Open [the local game](http://127.0.0.1:8795/) in multiple tabs to play together. Wrangler keeps this lobby's SQLite state in `.wrangler/play`.
 
-Drag toward the gap during the ten-second countdown. The end of the stroke sets ramp length and height. The last part of the drag influences the launch angle. On a phone, slide below the bridge to make fine adjustments without covering the ramp. Tap the ramp area to set the tip directly. Use the + and − controls or arrow keys for adjustments. Your line and truck are yellow. With no input you watch the crossing. Open Help for the rules and personal delivery count. Audio starts muted.
+Drag toward the gap during the ten-second countdown. The end of the stroke sets ramp length and height. The last part of the drag influences the launch angle. On a phone, slide below the bridge to make fine adjustments without covering the ramp. Tap the ramp area to set the tip directly. Use the + and − controls or arrow keys for adjustments. Your line and truck are yellow. Every crossing starts with a short ramp. With no input your truck stays parked and you watch the crossing. The dotted arc shows the opening of the jump only. The recap shows how far you missed the landing by. Open Help for the rules and personal delivery count. Audio starts muted.
 
-The crossing takes 15 seconds, including 2.8 seconds for the jump and 2.2 seconds for results. Gaps, landing zones and wind change across 280 combinations. A successful crossing adds its span to a shared distance streak. If all submitted drawings miss, the streak resets. Empty crossings leave the score alone. A 70% success rate triggers a visual celebration. The closest landing gets credit, and four recent leading ramps leave faint traces.
+The crossing takes 15 seconds, including 2.8 seconds for the jump and 2.2 seconds for results. Gaps of 43.6–67.2 m, landing zones of 6.0–8.8 m and wind from a 9 km/h headwind to an 11 km/h tailwind change across 280 combinations. A successful crossing adds its span to a shared distance streak. If all submitted drawings miss, the streak resets. Empty crossings leave the score alone. A 70% success rate triggers a visual celebration. The closest landing gets credit, and four recent leading ramps leave faint traces.
 
 ## Architecture
 
@@ -30,13 +30,14 @@ For integration checks, start `bun run dev:test` in another terminal. This separ
 - `node test/room.js 318` opens 318 local WebSockets, changes each drawing ten times, compares every locked result and verifies the next round.
 - `node test/browser.js` runs desktop and phone-sized Chromium contexts with Playwright. Install its Chromium binary first if necessary using `bunx playwright install chromium`. Screenshots go to the temporary folder on macOS.
 - `node test/mobile.js` checks touch input, control sizes, overlays and rotation across 12 viewports in Chromium and WebKit. Install WebKit with `bunx playwright install webkit`. Pass the game URL as an argument to check the published layout as a spectator.
+- `node test/difficulty.js` checks one spectator, a deliberate miss, a win with touch controls, the shared score and a fresh start.
 - `node test/rejoin.js` checks reconnection and invalid submissions. Run this with a fresh round and allow a round to finish before other checks.
 
 These checks establish local behavior. Production capacity depends on geography, timing, fan-out and provider limits. Benchmark production latency and watch for overloaded responses before a large launch.
 
 ## Deployment
 
-Published December 22, 2026 on Cloudflare Workers as [jump.asel.one](https://jump.asel.one/), with Static Assets and one SQLite-backed Durable Object. Version `75a49088-a89d-4376-803c-74fa37aa7c64`. The custom domain is configured in `wrangler.jsonc`. The workers.dev and preview URLs are disabled. No application secrets are needed.
+Published December 22, 2026 on Cloudflare Workers as [jump.asel.one](https://jump.asel.one/), with Static Assets and one SQLite-backed Durable Object. Difficulty update `34263b57-eda7-4005-9fea-0680a10419d4`. The custom domain is configured in `wrangler.jsonc`. The workers.dev and preview URLs are disabled. No application secrets are needed.
 
 For an authorized release, run `bun run build` for a dry run, then `bun run deploy`. Verify the production lobby with `node test/release.js`. It checks distinct WebKit and Chromium connections and a shared round start without submitting drawings. Keep the load test on localhost.
 

@@ -4,15 +4,17 @@ export const clamp = (lo, hi, v) => Math.min(hi, Math.max(lo, v))
 const digits = ['axle','bolt','crane','dune','echo','fern','gear','haze','iris','juno','kite','lane','maple','north','orbit','pixel','quill','rook','sol','tilde','ursa','vale','watt','yarn','zed']
 export const alias = id => digits[id % digits.length] + Math.floor(id / digits.length)
 export function route(n) {
-  const right = [851,818,884,842,875,825,807,869][(n-1)%8]
-  const width = [210,176,157,196,148][(n-1)%5]
-  const wind = [0,3,-4,6,-3,1,-5][(n-1)%7]
+  const right = [875,736,932,805,972,768,903,839][(n-1)%8]
+  const width = [88,70,80,66,60][(n-1)%5]
+  const wind = [0,8,-6,11,-9,4,-3][(n-1)%7]
   return {right, width, wind}
 }
 export function ramp(x,h,bend=0) {
   x=clamp(405,650,Math.round(x))
   return {x,h:clamp(27,Math.min(199, Math.floor((x-LEFT)*.81)),Math.round(h)),bend:clamp(-25,25,Math.round(bend))}
 }
+// Every crossing starts with an unsubmitted ramp well short of the flags.
+export function starter(){ return ramp(540,28) }
 export function valid(entry) {
   if (!Array.isArray(entry)||entry.length!==4||!entry.every(Number.isSafeInteger)) return false
   const [,x,h,b]=entry,a=ramp(x,h,b)
@@ -24,7 +26,7 @@ export function plan(a,road) {
   const {x,h,bend}=a, length=x-LEFT
   const m=clamp(.05,Math.sqrt(.0122*(305-h)),h*(1.55+bend/80)/length)
   let best=Infinity, hit, gravity, speed
-  for(const v of [89,93,97,100,103,107,111]){
+  for(const v of [98,100,102]){
     const g=.00305*(100/(v+road.wind))**2
     const landing=x+(m+Math.sqrt(m*m+4*g*h))/(2*g)
     const error=Math.abs(landing-road.right-road.width/2)

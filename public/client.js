@@ -1,10 +1,10 @@
-import {clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,route,ramp,alias} from './game.js'
+import {clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,route,ramp,alias,starter} from './game.js'
 const pi=Math.PI
 const root=document.getElementById('ldWorld'),get=k=>root.querySelector('#wb'+k),canvas=get('Play'),c=canvas.getContext('2d'),paper=document.createElement('canvas'),p=paper.getContext('2d')
 const opt={ink:'#1046bb',highlight:'#ffdf55',traces:95,tags:11,grid:true}
 const snow='#eef7ff',blue='#a9d9ff',pal=['#9deaff','#efbaff','#ffb69b','#a2fff4','#ffc4e0','#c0ccff','#f2f9ff']
 let D,H,B,R,rise=1,portrait=false,road=route(1),small,tagSize,world=null,lock=null,elapsed=0,start=0,myId=0
-let me=ramp(505,127),confirmed=null,submitted=false,held=false,anchor=null,dirty=false,online=0
+let me=starter(),confirmed=null,submitted=false,held=false,anchor=null,dirty=false,online=0
 let socket,retry=600,frameTime=0,lastSent=0,offset=0,lastPing=0,played='',muted=true,audio
 const people=new Map(),bots=[],key=crypto.randomUUID(),reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let personal=0
@@ -62,7 +62,7 @@ function bridge(){
  for(const x of [R,R+road.width]){
   const flag=portrait?86:59
   line(p,[x,B,x,B-flag],snow,portrait?3:2)
-  poly(p,[x,B-flag,x+flag*.5,B-flag*.82,x,B-flag*.65],snow)
+  poly(p,[x,B-flag,x+Math.sign(road.wind||1)*flag*.42,B-flag*.82,x,B-flag*.65],snow)
   dot(p,x,B,4,ink,snow,1.6)
  }
  for(let i=0;i<11;i++)line(p,[R+i*road.width/11,B-3,R+i*road.width/11+10,B-3],snow,3)
@@ -84,7 +84,7 @@ function truck(x,y,ang,col,scale,detail){
  if(portrait)scale*=detail?1.34:1.13
  c.save();c.translate(x,y);c.rotate(ang);c.scale(scale,scale)
  const ink=opt.ink
- if(detail)for(let i=0;i<4;i++)line(c,[-86+i*6,-15-i*5,-62,-15-i*5],snow,1.5,[14,3])
+ if(detail&&submitted)for(let i=0;i<4;i++)line(c,[-86+i*6,-15-i*5,-62,-15-i*5],snow,1.5,[14,3])
  box(c,-57,-16,114,10,ink)
  poly(c,[-58,-25,7,-25,7,-54,35,-54,52,-31,57,-28,57,-12,-58,-12],detail?col:ink,col,2.1)
  poly(c,[13,-49,33,-49,46,-31,13,-31],ink,col,1)
@@ -152,7 +152,7 @@ function newRound(packet){
  start=packet.start;world=packet.world;lock=null
  people.clear();held=false;dirty=false;submitted=false;confirmed=null;played=''
  road=route(world.round);R=road.right
- me=ramp(505,world.round===1?127:85+world.round*13%59)
+ me=starter()
  initBots();resize()
  get('Gap').textContent='Crossing '+String(world.round).padStart(3,'0')
 }
@@ -300,27 +300,30 @@ function drafts(others){
   stroke(r,a.ink+(i<13?'ab':i<30?'57':'36'),i<13?1.6:1.1)
   if(i<5){
    const pts=[]
-   for(let u=r.x;u<Math.min(1140,r.hit);u+=9)pts.push(u,r.y(u))
+   for(let u=r.x;u<Math.min(r.x+105,r.hit);u+=9)pts.push(u,r.y(u))
    line(c,pts,a.ink+'46',1.15,[5,7])
   }
   if(i<35)tags.push([r.x,r.y(r.x),a.ink,a.id<0?'AI·'+(-a.id):alias(a.id)])
  }
- const named=[],ghost=[];const bounds=[[me.x-7,f.y(f.x)-7,me.x+65*sz,f.y(f.x)+45*sz]]
+ const named=[],ghost=[];const bounds=[
+  [me.x-7,f.y(f.x)-7,me.x+65*sz,f.y(f.x)+45*sz],
+  [R-38,B-(portrait?94:67),R+road.width+38,B+12]
+ ]
  for(const [x,y,ink,tag] of tags){
    const box=[x-3,y-3,x+(32+tag.length*9.25)*sz,y+42*sz]
    if(bounds.some(z=>box[0]<z[2]+5&&box[2]>z[0]-5&&box[1]<z[3]+4&&box[3]>z[1]-4)){
-    if(Math.hypot(x-me.x,f.y(f.x)-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
+    if(x+18*sz<R-38&&Math.hypot(x-me.x,f.y(f.x)-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
    }else if(bounds.length<=(small?5:opt.tags)){
     bounds.push(box);named.push([x,y,ink,tag])
    }
  }
  for(const a of ghost)arrow(...a)
  stroke(f,opt.highlight,portrait?6:4)
- for(let x=f.x+12;x<f.hit&&x<1190;x+=13)dot(c,x,f.y(x),portrait?4.2:2.6,opt.highlight)
+ for(let x=f.x+12;x<Math.min(f.hit,f.x+148);x+=13)dot(c,x,f.y(x),portrait?4.2:2.6,opt.highlight)
  for(const a of named)arrow(...a)
  dot(c,f.x,f.y(f.x),portrait?12:7,opt.ink,opt.highlight,2.6)
  arrow(f.x,f.y(f.x),opt.highlight,'YOU',true)
- truck(140+elapsed*.004,B,0,opt.highlight,1.06,true)
+ truck(submitted?180:140,B,0,opt.highlight,1.06,true)
 }
 function fly(f,t,col,local){
  if(t<0||(!local&&t>1.08))return
@@ -373,6 +376,13 @@ function result(others,t){
   const f=model(confirmed)
   stroke(f,opt.highlight,portrait?6:4)
   fly(f,reduce.matches?1:t/2410,opt.highlight,true)
+  if(done&&!f.ok){
+   const x=Math.min(f.hit,1180),y=B-9,k=portrait?15:9
+   line(c,[x-k,y-k,x+k,y+k],'#ffad8a',5)
+   line(c,[x-k,y+k,x+k,y-k],'#ffad8a',5)
+  }
+ }else{
+  truck(140,B,0,opt.highlight,1.06,true)
  }
  if(done&&played!=='end'){
    played='end'
@@ -415,15 +425,22 @@ function view(){
  c.drawImage(paper,0,0,1200,H)
  if(drafting){
   drafts(others)
-  const f=model(me)
-  message(!submitted?'Your ramp is yellow':dirty||!confirmed?'Drawing…':f.ok?'On target':f.hit<R?'Falling short':'Overshooting',
-    !submitted?(touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags'):'Driver '+f.speed+' km/h  ·  Wind '+(road.wind>0?'+':'')+road.wind)
+  const wind=road.wind===0?'Calm':(road.wind<0?'Headwind ':'Tailwind ')+Math.abs(road.wind)+' km/h'
+  message(!submitted?'Build your ramp  ·  '+wind:dirty||!confirmed?'Drawing…':(me.h/10).toFixed(1)+' m high  ·  '+wind,
+    !submitted?(touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags'):
+    'Driver '+model(me).speed+' km/h  ·  Target '+(road.width/10).toFixed(1)+' m')
  }else if(lock){
   result(others,elapsed-DRAW)
-  const success=confirmed&&model(confirmed).ok
-  if(done)message(!confirmed?'Next crossing':success?'+1  Parcel delivered':'Missed the landing',
-    lock.saved+' of '+people.size+' delivered'+(lock.bonus?'  ·  Bonus!':''))
-  else message(confirmed?'Follow your yellow truck':'Watching the crossing',people.size+' player ramps')
+  const run=confirmed&&model(confirmed)
+  if(done){
+   let result='Watching this round'
+   if(run){
+    const short=run.hit<R
+    const miss=short?R-run.hit:run.hit-R-road.width
+    result=run.ok?'+1  Parcel delivered':(Math.max(1,Math.round(miss))/10).toFixed(1)+' m '+(short?'short':'too far')
+   }
+   message(result,people.size?lock.saved+' of '+people.size+' delivered'+(lock.bonus?'  ·  Bonus!':''):'Draw next round to launch')
+  }else message(confirmed?'Follow your yellow truck':'Watching this round',confirmed?people.size+' player ramps':'No ramp submitted')
  }else message('Ramps locked','Waiting for the launch')
  c.restore()
 }
