@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { TRAVEL, DRAW, plan, ramp } from '../public/game.js'
 import { generate } from '../generator.js'
 
 // Exercise steep decks and tower collisions without changing a lobby's score.
@@ -11,7 +12,7 @@ try{
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
  let local
- await page.routeWebSocket('**/live?course=2',ws=>{
+ await page.routeWebSocket('**/live?course=3',ws=>{
    ws.onMessage(()=>{local=ws})
  })
  await page.goto('http://127.0.0.1:8794')
@@ -37,6 +38,7 @@ try{
    ['tail',540,110,{x:728,height:67},'Clipped the tower'],
    ['lip',540,105,null,'Hit the ledge'],
    ['long',540,150,null,'too far'],
+   ['tip',540,110,null,'Tipped back'],
    ['land',540,120,null,'Parcel delivered']
  ]){
    const road={right:875,width:68,lift:0,mast}
@@ -49,7 +51,33 @@ try{
      && document.querySelector('#wbTitle').textContent.includes(t),[world.round,title],{timeout:3500})
    await page.screenshot({path:join(tmpdir(),'ld-impact-'+name+'.png')})
  }
- console.log('Verified the phone recap for both ends of the truck, the lip, overshoot and landing')
+ console.log('Verified the phone recap for both ends of the truck, the lip, overshoot, tip and landing')
+ // Stop the clock on the actual rendered pivot and fall, including a
+ // late-joining player who receives an already locked drawing.
+ const road={right:875,width:68,lift:0,mast:null}
+ const shot=plan(ramp(540,110),road)
+ const touchdown=DRAW+(shot.hit-180)/TRAVEL
+ for(const [width,height] of [[390,844],[1440,900]]){
+   const frame=await browser.newPage({viewport:{width,height}})
+   frame.on('pageerror',err=>errors.push(err.message))
+   const clock=Date.now()
+   await frame.clock.install({time:clock})
+   await frame.clock.pauseAt(clock+1000)
+   let connect
+   const socket=new Promise(resolve=>{connect=resolve})
+   await frame.routeWebSocket('**/live?course=3',ws=>ws.onMessage(()=>connect(ws)))
+   await frame.goto('http://127.0.0.1:8794')
+   const replay=await socket
+   const world={round:++round,road,total:0,meters:0,record:0,archive:[]}
+   const now=Date.now(),lock={saved:0,total:0,meters:0,record:0,bonus:false}
+   replay.send(JSON.stringify({type:'hello',id:42,start:now-touchdown,now,count:1,world,rows:[[42,540,110,0]],lock}))
+   await frame.waitForFunction(n=>document.querySelector('#wbGap').textContent.endsWith(n),world.round,{polling:25,timeout:3000})
+   for(const [name,ms] of [['pivot',390],['fall',515]]){
+     await frame.clock.runFor(ms)
+     assert.equal(await frame.locator('#wbPhase').textContent(),'Jumping')
+     await frame.screenshot({path:join(tmpdir(),'ld-'+name+width+'.png')})
+   }
+ }
  assert.deepEqual(errors,[])
  console.log('Steep tower fixtures rendered in portrait, landscape and desktop')
 }finally{await browser.close()}

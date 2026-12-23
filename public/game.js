@@ -54,6 +54,69 @@ function sweep(y,pitch,left,right,top,end){
   }
 }
 
+// After the front tire lands, the unsupported rear keeps falling. Model the
+// loaded truck's center of mass behind and above the front axle.
+const BASE=2*AXLE, LOAD_BACK=39, LOAD_UP=16
+export const TRAVEL=.41 // drafting units per ms
+const ROLL=.8*TRAVEL
+
+function landing(depth,slope){
+  if(depth>=BASE)return {tips:false,roll:0,angle:0}
+  // The suspension absorbs most of the impact. The bed still pitches down
+  // under its own weight on a shallow approach.
+  const drop=q=>q*(Math.max(.40,.36*slope)+gravity*q*(TRAVEL/ROLL)**2)
+  // Find first support at the lip, either the chassis or the rear tire.
+  let lo=0,hi=BASE-depth
+  for(let i=0;i<14;i++){
+    const q=(lo+hi)/2,d=depth+q,dy=drop(q)
+    const dx=Math.sqrt(Math.max(0,BASE*BASE-dy*dy))
+    if(d*dy>=TIRE*dx || Math.max(0,dx-d)**2+Math.max(0,TIRE-dy)**2<=TIRE*TIRE)hi=q
+    else lo=q
+  }
+  const angle=Math.asin(drop(hi)/BASE)
+  const balance=depth+hi-LOAD_BACK*Math.cos(angle)-LOAD_UP*Math.sin(angle)
+  return {tips:balance<0,roll:hi,angle,drop}
+}
+
+// Evaluate by elapsed time so spectators and slow frames see the same pose.
+// x and y refer to the bottom of the front tire, with y relative to the deck.
+export function landingPose(run,road,ms){
+  const {roll,angle,tips,drop}=run.landing
+  const q=ms*ROLL,depth=run.hit-road.right
+  if(q<roll)return {x:run.hit+q,y:0,angle:Math.asin(drop(q)/BASE)}
+  if(!tips){
+    const t=clamp(0,1,(q-roll)/Math.max(.01,BASE-depth-roll))
+    let settle=angle*(1-t)**2
+    // Limit pitch to the tangent where the rear tire rolls up the corner.
+    // The front axle, rear axle and corner form a triangle of known sides.
+    const d=depth+q
+    if(d<BASE){
+      const cosine=(BASE*BASE+d*d)/(2*BASE*Math.hypot(d,TIRE))
+      if(cosine<1)settle=Math.min(settle,Math.atan2(TIRE,d)-Math.acos(cosine))
+    }
+    const brake=Math.max(0,q-Math.max(0,BASE-depth))
+    const coast=Math.min(brake,72)
+    const advance=q-brake+coast*(1-coast/144)
+    return {x:Math.min(1170,run.hit+advance),y:0,angle:settle}
+  }
+  // Rotate about the point where the undercarriage catches the corner.
+  // The cab lifts as the load drops. Once upright the truck slips free.
+  const radius=Math.hypot(depth+roll,TIRE)
+  const t=(q-roll)/ROLL/1000
+  const hang=.46
+  if(t<hang){
+    const a=angle+(Math.PI/2-angle)*(t/hang)**2
+    return {x:road.right+radius*Math.cos(a),y:radius*Math.sin(a)-TIRE,angle:a}
+  }
+  const fall=t-hang
+  // In a narrow gap the tower limits how far the truck can tumble.
+  const room=road.mast?road.right-road.mast.x-HALF_CAP:Infinity
+  const limit=room>=140?1.35:Math.asin((room-56)/117)
+  const spin=limit*(1-Math.exp(-4.8*fall/limit))
+  return {x:road.right-92*Math.sin(spin)-Math.min(6,38*fall),
+    y:radius-TIRE-100*fall-gravity*(1000*TRAVEL*fall)**2,angle:Math.PI/2+spin}
+}
+
 export function plan(a,road) {
   const {x,h,bend}=a,length=x-LEFT
   const m=clamp(.05,Math.sqrt(4*gravity*(305-h)),h*(1.55+bend/80)/length)
@@ -86,8 +149,9 @@ export function plan(a,road) {
                           Math.min(fall,end,mast.x+HALF_CAP+92))
   const ledge=!tower&&hit<right&&sweep(y,pitch,right,Infinity,lift,Math.min(end,right))
   const impact=tower||ledge||null
-  return {x,h,hit,y,pitch,impact,tooLow:disc<0,blocked:!!tower,stop:impact?.z??end,
-    ok:!impact&&disc>=0&&hit>=right&&hit<=right+width}
+  const touchdown=!impact&&disc>=0&&hit>=right?landing(hit-right,Math.sqrt(disc)):null
+  return {x,h,hit,y,pitch,impact,landing:touchdown,tooLow:disc<0,blocked:!!tower,stop:impact?.z??end,
+    ok:!!touchdown&&!touchdown.tips&&hit<=right+width}
 }
 export function score(rows,road) {
   let saved=0,feature=null,nearest=Infinity

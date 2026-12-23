@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
 import assert from 'node:assert/strict'
-import { score } from '../public/game.js'
+import { score, plan, ramp } from '../public/game.js'
 import { setTimeout as wait } from 'node:timers/promises'
 const count=Number(process.argv[2]||32)
 assert(count>0&&count<=400)
@@ -16,7 +16,7 @@ async function until(predicate){
 }
 try{
  for(let i=0;i<count;i++){
-  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=2',{origin})
+  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=3',{origin})
   const client={ws}
   clients.push(client)
   ws.on('open',()=>ws.send(crypto.randomUUID()))
@@ -41,9 +41,26 @@ try{
  }
  const ids=new Set(clients.map(c=>c.id))
  assert.equal(ids.size,count)
+ // Exercise both outcomes on whichever course the local lobby is running.
+ let tip,win
+ for(let x=540;x<=650&&(!tip||!win);x+=5){
+   for(let h=27;h<=199;h++){
+     const a=ramp(x,h),f=plan(a,first.world.road)
+     if(f.landing?.tips)tip=a
+     if(f.ok)win=a
+   }
+ }
+ assert(win,'need one successful recovery')
+ // Some towers block every shallow landing in the sample. Use the
+ // guaranteed short starter for the losing group on those courses.
+ const miss=tip??ramp(540,28)
+ const finalRows=clients.map((c,i)=>{
+   const {x,h,bend}=i%5===0?miss:win
+   return [c.id,x,h,bend]
+ })
  for(let tick=0;tick<10;tick++){
   for(const [i,{ws}] of clients.entries()){
-   ws.send(JSON.stringify([n,505,i%5===0?36:118+tick,0]))
+   ws.send(JSON.stringify(tick===9?[n,...finalRows[i].slice(1)]:[n,505,i%5===0?36:118+tick,0]))
    sent++
    if(i%32===31)await wait(6)
   }
@@ -52,7 +69,9 @@ try{
  await until(()=>clients.every(c=>c.final?.round===n))
  const {rows,lock}=first.final
  assert.equal(rows.length,count)
- assert.deepEqual(rows.map(r=>r[2]).sort(),clients.map((_,i)=>i%5===0?36:127).sort())
+ const byId=(a,b)=>a[0]-b[0]
+ assert.deepEqual([...rows].sort(byId),finalRows.sort(byId))
+ assert.equal(lock.saved,count-Math.ceil(count/5))
  assert.equal(lock.saved,score(rows,first.world.road).saved)
  for(const c of clients)assert.deepEqual(c.final,first.final)
  first.ws.send(JSON.stringify([n,500,100,0]))
@@ -62,5 +81,5 @@ try{
   assert.deepEqual(c.world.road,first.world.road)
   assert.equal(c.start, first.start)
  }
- console.log({count,round:n,sent,receivedBytes:bytes,total:lock.total,saved:lock.saved})
+ console.log({count,round:n,sent,receivedBytes:bytes,total:lock.total,saved:lock.saved,tipped:tip?Math.ceil(count/5):0})
 } finally {for(const {ws} of clients)ws.close()}

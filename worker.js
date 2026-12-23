@@ -7,7 +7,7 @@ export default {
   fetch(request,env) {
     const url = new URL(request.url)
     if(url.pathname!=='/live')return new Response('Not found',{status:404})
-    if(url.searchParams.get('course')!=='2')return new Response('Reload Last Delivery',{status:426})
+    if(url.searchParams.get('course')!=='3')return new Response('Reload Last Delivery',{status:426})
     if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket required',{status:426})
     if(request.headers.get('Origin')!==url.origin)return new Response('Origin mismatch',{status:403})
     return env.LOBBY.getByName('world').fetch(request)
@@ -27,8 +27,8 @@ export class Lobby extends DurableObject {
     this.sql = ctx.storage.sql
     this.sql.exec('CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, data TEXT)')
     this.world = JSON.parse(this.sql.exec('SELECT data FROM world WHERE id=1').toArray()[0]?.data ?? 'null') ?? initial
-    // Upgrade existing records in place without resetting the lobby's scores.
-    if(!this.world.road||'wind' in this.world.road)this.world={...this.world,road:generate(this.world.round).road}
+    // Retest the stored round with the current physics, keeping lobby scores.
+    this.world.road=generate(this.world.round).road
     this.start=0
   }
   fetch(request) {
