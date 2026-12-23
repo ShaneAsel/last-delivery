@@ -1,4 +1,4 @@
-import {landingPose,TRAVEL,AXLE,TIRE,HALF_CAP,clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,ramp,alias,starter} from './game.js?course=3'
+import {preview,ledgePose,landingPose,TRAVEL,AXLE,TIRE,HALF_CAP,clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,ramp,alias,starter} from './game.js?course=4'
 const pi=Math.PI
 const root=document.getElementById('ldWorld'),get=k=>root.querySelector('#wb'+k),canvas=get('Play'),c=canvas.getContext('2d'),paper=document.createElement('canvas'),p=paper.getContext('2d')
 const opt={ink:'#1046bb',highlight:'#ffdf55',traces:95,tags:11,grid:true}
@@ -7,6 +7,12 @@ let D,H,B,R,deck,rise=1,portrait=false,road,small,tagSize,world=null,lock=null,e
 let me=starter(),confirmed=null,submitted=false,held=false,anchor=null,dirty=false,online=0
 let socket,retry=600,frameTime=0,lastSent=0,offset=0,lastPing=0,played='',muted=true,audio
 const people=new Map(),bots=[],key=crypto.randomUUID(),reduce=matchMedia('(prefers-reduced-motion: reduce)')
+let driver=crypto.randomUUID()
+try{
+ const saved=localStorage.getItem('deliveryDriver')
+ if(/^[a-f0-9-]{36}$/.test(saved))driver=saved
+ else localStorage.setItem('deliveryDriver',driver)
+}catch{}
 let personal=0
 try{personal=Number(localStorage.getItem('personal'))||0}catch{}
 const touch=matchMedia('(pointer:coarse)')
@@ -199,16 +205,18 @@ function applyRows(rows,final){
  }
 }
 function connect(){
- const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live?course=3')
- ws.onopen=()=>{lastPing=performance.now();ws.send(key)}
+ const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live?course=4')
+ ws.onopen=()=>{lastPing=performance.now();ws.send(key+':'+driver)}
  ws.onmessage=e=>{
   if(socket!==ws)return
   const packet=JSON.parse(e.data)
+  if(packet.type==='leaders'){showLeaders(packet);return}
   const localTime=performance.now()
   if(packet.type==='hello'){
     retry=600
     offset=packet.now-localTime-(localTime-lastPing)/2
     myId=packet.id
+    refreshBoard()
   }else{
     // Transit time adds noise. Use the fastest frames to refine the clock.
     offset=Math.max(offset-1,packet.now-localTime)
@@ -236,6 +244,7 @@ function connect(){
  ws.onclose=()=>{
   if(socket!==ws)return
   world=null
+  refreshBoard()
   get('Online').textContent='Reconnecting…'
   get('Time').textContent='—';get('Phase').textContent='Offline'
   message('Connection lost','Rejoining the road…')
@@ -292,6 +301,47 @@ canvas.onpointercancel=()=>{held=false}
 canvas.oncontextmenu=e=>e.preventDefault()
 get('Lower').onclick=()=>aim(me.x,me.h-10,me.bend)
 get('Higher').onclick=()=>aim(me.x,me.h+10,me.bend)
+const standings=document.getElementById('standings')
+let rankingTimer,lastRequest=0
+function refreshBoard(){
+ if(!standings.open)return
+ clearTimeout(rankingTimer)
+ if(socket?.readyState!==WebSocket.OPEN){
+   get('Leaders').textContent='Waiting for the lobby…'
+   get('Mine').replaceChildren()
+   return
+ }
+ const wait=lastRequest+950-Date.now()
+ if(wait>0){rankingTimer=setTimeout(refreshBoard,wait);return}
+ socket.send('leaders')
+ lastRequest=Date.now()
+}
+function showLeaders({top,mine}){
+ function row(rank,driver,count,me){
+   const div=document.createElement('div')
+   div.className='rankRow'+(me?' yours':'')
+   for(const text of [rank?'#'+rank:'—',driver,count]){
+     const span=document.createElement('span')
+     span.textContent=text
+     div.append(span)
+   }
+   return div
+ }
+ const list=get('Leaders')
+ list.replaceChildren()
+ let rank=0
+ top.forEach(({id,delivered},i)=>{
+   if(!i||top[i-1].delivered!==delivered)rank=i+1
+   const me=id===mine?.id
+   list.append(row(rank,alias(id)+(me?' · You':''),delivered,me))
+ })
+ if(!top.length)list.textContent='Make the first delivery today.'
+ get('Mine').replaceChildren(row(mine?.rank,'You · '+alias(mine?.id??myId),mine?.delivered??0,true))
+}
+get('Ranks').onclick=()=>{
+ standings.showModal()
+ refreshBoard()
+}
 const dialog=document.getElementById('instructions')
 get('Help').onclick=()=>{
  document.getElementById('personal').textContent='Your deliveries on this device: '+personal
@@ -306,7 +356,7 @@ get('Sound').onclick=async()=>{
  tone(420,780,.23)
 }
 document.addEventListener('keydown',e=>{
- if(dialog.open||e.metaKey||e.ctrlKey||e.altKey)return
+ if(dialog.open||standings.open||e.metaKey||e.ctrlKey||e.altKey)return
  const direction={ArrowDown:[0,-5],ArrowUp:[0,5],ArrowLeft:[-6,0],ArrowRight:[6,0]}[e.key]
  if(direction){e.preventDefault();aim(me.x+direction[0],me.h+direction[1],me.bend)}
 })
@@ -315,6 +365,7 @@ function drafts(others){
  const f=model(me),sz=tagSize
  for(const [,x,h,bend] of world.archive)stroke(model({x,h,bend}),'#d7ebff35',1.2)
  const tags=[]
+ const arc=preview(f)
  for(let i=0;i<others.length;i++){
   const a=others[i]
   let x,h
@@ -339,7 +390,7 @@ function drafts(others){
  }
  for(const [x,y,ink,tag] of tags){
    const box=[x-3,y-3,x+(32+tag.length*9.25)*sz,y+42*sz]
-   if(bounds.some(z=>box[0]<z[2]+5&&box[2]>z[0]-5&&box[1]<z[3]+4&&box[3]>z[1]-4)){
+   if(arc.some(u=>u>box[0]-6&&u<box[2]+6&&f.screen(u)>box[1]-7&&f.screen(u)<box[3]+7)||bounds.some(z=>box[0]<z[2]+5&&box[2]>z[0]-5&&box[1]<z[3]+4&&box[3]>z[1]-4)){
     if(x+18*sz<R-38&&Math.hypot(x-me.x,f.screen(f.x)-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
    }else if(bounds.length<=(small?5:opt.tags)){
     bounds.push(box);named.push([x,y,ink,tag])
@@ -347,7 +398,12 @@ function drafts(others){
  }
  for(const a of ghost)arrow(...a)
  stroke(f,opt.highlight,portrait?6:4)
- for(let x=f.x+16;x<=f.x+44;x+=14)dot(c,x,f.screen(x),portrait?4.2:2.6,opt.highlight)
+ for(const x of arc){
+   const fade=x>f.apex?(x-f.apex)/48:0
+   c.globalAlpha=1-.47*fade
+   dot(c,x,f.screen(x),(portrait?4.2:2.6)*(1-.25*fade),opt.highlight)
+ }
+ c.globalAlpha=1
  for(const a of named)arrow(...a)
  dot(c,f.x,f.screen(f.x),portrait?12:7,opt.ink,opt.highlight,2.6)
  arrow(f.x,f.screen(f.x),opt.highlight,'YOU',true)
@@ -369,11 +425,23 @@ function fly(f,ms,col,local){
    if(deck-rise*pose.y<H+180*rise){
      c.save()
      if(!local)c.globalAlpha=.32*clamp(0,1,((tips?1000:380)-age)/180)
+     if(tips)c.globalAlpha*=clamp(0,1,(H*.78-deck+rise*pose.y)/(H*.09))
      truck(pose.x,deck-rise*pose.y,pose.angle,col,local,true)
      c.restore()
    }
    if(local&&!tips)dot(c,x,deck,portrait?8:5,f.ok?opt.highlight:'#ffad8a',opt.ink,2)
    return
+ }
+ if(stopped&&impact&&!f.blocked){
+   const age=ms-(f.stop-180)/TRAVEL
+   const pose=ledgePose(f,reduce.matches?380:age)
+   if(B-rise*pose.y<H+180*rise&&(local||age<850)){
+     c.save()
+     if(!local)c.globalAlpha=.32*clamp(0,1,(850-age)/210)
+     c.globalAlpha*=clamp(0,1,(H*.78-B+rise*pose.y)/(H*.09))
+     truck(pose.x,B-rise*pose.y,pose.angle,col,local,true)
+     c.restore()
+   }
  }
  if(stopped&&(!local||!impact))return
  if(stopped&&impact&&!reduce.matches){
@@ -384,6 +452,7 @@ function fly(f,ms,col,local){
      box(c,u,v,4+j%5,4+j%4,col)
    }
  }
+ if(stopped&&!f.blocked)return
  if(local){
    truck(x,B-rise*y,f.pitch(x),col,true)
    if(!stopped)label(c,'YOU',clamp(60,1140,x-AXLE),B-rise*(y+TIRE)-77,col,16*tagSize,'center',700)
@@ -428,6 +497,7 @@ function result(others,t){
  }
  if(done&&played!=='end'){
    played='end'
+   refreshBoard()
    if(confirmed){
     if(model(confirmed).ok){
      personal++;try{localStorage.setItem('personal',String(personal))}catch{};tone(510,1100,.4)

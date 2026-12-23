@@ -3,13 +3,14 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1046bb"><title>Last Delivery — One road, everyone draws</title>
 <meta name="description" content="Draw your ramp, launch with the crowd and keep the deliveries coming. A live multiplayer game.">
-<link rel="icon" href="/parcel.svg"><link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/parcel.svg"><link rel="stylesheet" href="/style.css?course=4">
 </head><body><main id="ldWorld" aria-label="Last Delivery">
 <canvas id="wbPlay" role="img" aria-label="Drag to draw a yellow ramp across a bridge gap. Clear the striped tower if there is one. Land your front wheel between the flags. Aim near the middle so the rear wheels make it across. A truck that tips back loses its parcel. The signed number above the flags shows how far the landing rises or drops. Use the adjustment buttons or arrow keys."></canvas>
 <div class="top">
 <div>
 <div class="brand"><svg viewBox="0 0 46 34" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round" aria-hidden="true"><path d="M15 9 30 2 44 9 41 24 26 32 12 24Z M15 9 28 16 44 9 M28 16 26 32 M22 6 36 13 35 20 M0 14H11M4 20H9"/></svg>Last Delivery</div>
 <div class="online"><span class="lamp"></span><span id="wbOnline">Connecting…</span><span id="wbAI"></span></div>
+<button id="wbRanks" type="button" aria-label="Daily leaderboard" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v5c0 5-3 8-6 8s-6-3-6-8ZM6 5H2v2c0 3 2 5 5 5M18 5h4v2c0 3-2 5-5 5M12 16v5M7 21h10"/></svg><span>Leaderboard</span></button>
 </div>
 <div class="phase"><b id="wbTime">—</b><span class="small" id="wbPhase">Drawing</span></div>
 <div class="right"><strong id="wbParcels">—</strong><span class="small">Parcels delivered</span><div id="wbRecord" class="record"></div></div>
@@ -24,9 +25,21 @@
 <form method="dialog">
 <h1 id="guideTitle">Last Delivery</h1>
 <p>One public road. Ten seconds to draw. Everyone launches together on the same server-generated course. Each crossing is tested with thousands of simulated jumps.</p>
-<p><b>Drag toward the gap</b> to shape your yellow ramp. Clear the striped tower if there is one. Land your front wheel between the flags. Aim near the middle so the rear wheels make it across. A truck that tips back loses its parcel. The signed number above the flags shows how far the landing rises or drops. Three dots show your takeoff angle. Every truck approaches at the same speed. <span class="touch-help">Slide below the bridge for fine control. </span>Use + and − to adjust height or the arrow keys to adjust both axes.</p>
+<p><b>Drag toward the gap</b> to shape your yellow ramp. Clear the striped tower if there is one. Land your front wheel between the flags. Aim near the middle so the rear wheels make it across. A truck that tips back loses its parcel. The signed number above the flags shows how far the landing rises or drops. The dotted line fades just past the top of your jump. Every truck approaches at the same speed. <span class="touch-help">Slide below the bridge for fine control. </span>Use + and − to adjust height or the arrow keys to adjust both axes.</p>
 <p>Each successful jump adds a parcel to the world total. Each gap with at least one delivery extends the shared distance record. A 70% success rate lights up the whole bridge.</p>
 <p>AI practice trucks fill quiet crossings. Only submitted player ramps count. Your truck stays parked until you draw each round.</p>
 <p id="personal"></p><button>Back to the road</button>
-</form></dialog></main>
-<script type="module" src="/client.js?course=3"></script></body></html>
+</form></dialog>
+<dialog id="standings" aria-labelledby="boardTitle">
+<form method="dialog">
+<div class="small">World lobby · Daily top 10</div>
+<h1 id="boardTitle">Leaderboard</h1>
+<div class="rankRow boardHead small"><span>Rank</span><span>Driver</span><span>Parcels</span></div>
+<div id="wbLeaders" tabindex="0" role="region" aria-label="Top drivers"></div>
+<div id="wbMine" aria-live="polite"></div>
+<p>One delivery per browser per crossing. Ties share a rank. Resets at midnight UTC.</p>
+<button>Back to the road</button>
+</form>
+</dialog>
+</main>
+<script type="module" src="/client.js?course=4"></script></body></html>

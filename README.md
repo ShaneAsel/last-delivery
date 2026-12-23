@@ -8,9 +8,15 @@ A shared blueprint where the crowd draws the road. Every active player gets a tr
 
 Use Bun and Node 22 or newer. Run `bun install --frozen-lockfile`, then `bun run dev`. Open [the local game](http://127.0.0.1:8795/) in multiple tabs to play together. Wrangler keeps this lobby's SQLite state in `.wrangler/play`.
 
-Drag toward the gap during the ten-second countdown. The end of the stroke sets ramp length and height. The last part of the drag influences the launch angle. On a phone, slide below the bridge to make fine adjustments without covering the ramp. Tap the ramp area to set the tip directly. Use the + and − controls or arrow keys for adjustments. Your line and truck are yellow. Every crossing starts with a short ramp. With no input your truck stays parked and you watch the crossing. Three yellow dots show the takeoff angle. A dot marks touchdown and an X marks a miss. The recap identifies strikes, insufficient height, tip-overs and distance errors. Open Help for the rules and personal delivery count. Audio starts muted.
+Drag toward the gap during the ten-second countdown. The end of the stroke sets ramp length and height. The last part of the drag influences the launch angle. On a phone, slide below the bridge to make fine adjustments without covering the ramp. Tap the ramp area to set the tip directly. Use the + and − controls or arrow keys for adjustments. Your line and truck are yellow. Every crossing starts with a short ramp. With no input your truck stays parked and you watch the crossing. The yellow dots trace the arc to its crest and fade over the first part of the descent. A dot marks touchdown and an X marks a miss. The recap identifies strikes, insufficient height, tip-overs and distance errors. Open Help for the rules and personal delivery count. Audio starts muted.
 
 The crossing takes 15 seconds, including 2.8 seconds for the jump and 2.2 seconds for results. The server generates a new crossing each round. Read the signed elevation above the flags and clear any striped tower on the way across. A successful crossing adds its span to a shared distance streak. If all submitted drawings miss, the streak resets. Empty crossings leave the score alone. A 70% success rate triggers a visual celebration. The closest landing gets credit, and four recent leading ramps leave faint traces.
+
+## Daily leaderboard
+
+Tap the trophy below the online count. The world leaderboard shows ten drivers plus your own rank and parcel count. Ties share a rank and the top ten use driver number to order ties. The board refreshes when opened and at results while open. It resets at midnight UTC. Only successful human deliveries since this release count, with at most one leaderboard credit per browser per crossing. Separate tabs still contribute separately to the world total.
+
+A random browser identifier in local storage ties your daily results together. Clearing site data, switching browsers or using another device starts a separate entry. If storage is unavailable, the identifier lasts for that tab. This anonymous board offers no account recovery or identity verification. The server stores successful drivers and delivery counts in SQLite and clears previous dates on the next lock. Public responses expose only generated driver numbers, counts and rank.
 
 ## Generated crossings and AI playtesting
 
@@ -20,14 +26,14 @@ If the rear axle is over the gap, the truck pitches as it rolls forward. A steep
 
 The playtester runs the same fixed-speed trajectory and collision checks as a live submission. It checks the default ramp and 17 steps of the phone height control. The first two positions must fall short and at least two adjacent positions must succeed, with six winning positions at most. Candidates that pass this screen face 2,048 simulated shots spanning 16 ramp lengths, 32 heights and four launch bends. Between 12% and 28% must land. A tower must stop at least 40 probes. These are simulation criteria, not a predicted human win rate. After 16 rejected candidates the server playtests a known reference course as a fallback. There is no external inference call or training job.
 
-Only the server generates crossings. The lobby stores the accepted geometry and existing scores together, then sends that geometry and the same start time to new arrivals, reconnecting players and everyone at the round change. Devices scale the drawing to fit their screen. They cannot choose their own course or report a successful delivery. The protocol version keeps tabs with obsolete scoring code out of the live round. Refresh any tab that was already open before the landing update.
+Only the server generates crossings. The lobby stores the accepted geometry and existing scores together, then sends that geometry and the same start time to new arrivals, reconnecting players and everyone at the round change. Devices scale the drawing to fit their screen. They cannot choose their own course or report a successful delivery. The protocol version keeps tabs with obsolete scoring code out of the live round. Refresh any tab that was already open before the leaderboard update.
 
 ## Architecture
 
-- One Cloudflare Worker serves static files and upgrades same-origin WebSockets at `/live?course=3`. A SQLite-backed Durable Object named `world` coordinates every real player.
+- One Cloudflare Worker serves static files and upgrades same-origin WebSockets at `/live?course=4`. A SQLite-backed Durable Object named `world` coordinates every real player.
 - The server owns the clock, bounds checks, lock, scores and records. Each tab has a random session ID. A dropped socket can reconnect to the same active round. One accepted ramp per ID counts. The public names are generated. There is no account system or paid model API.
 - The client draws immediately, sending changed geometry every 500 ms at most, tightening to 215 ms in the final 350 ms to catch late adjustments. The server batches updates every 200 ms and sends everyone the same final list. Clock synchronization is approximate. The most recent submission the server receives before lock is final.
-- The client and server share a ballistic trajectory, wheelbase and pitch model. The collision check samples the wheels and underside at two-unit intervals near obstacles and refines first contact by bisection. Tower and ledge strikes stop at contact. Landing replays use the shared balance calculation and the elapsed time since touchdown. This arcade model uses a fixed load and simplified impact damping. Trucks pass through each other.
+- The client and server share a ballistic trajectory, wheelbase and pitch model. The collision check samples the wheels and underside at two-unit intervals near obstacles and refines first contact by bisection. A tower strike stops the truck. A tire or bumper strike below the deck recoils and falls away. Landing replays use the shared balance calculation and the elapsed time since touchdown. This arcade model uses a fixed load and simplified impact damping. Trucks pass through each other.
 - Up to 46 clearly marked practice trucks fill quiet crossings. They are simulated locally and excluded from player scores and online counts. The canvas samples up to 95 other ramps and 45 other launches. All real submissions count.
 - The server checkpoints the next round, record, parcel total and recent winning ramps in one row after each active crossing. Drawings are in memory until lock. A runtime restart can interrupt an unfinished crossing. Personal totals live in browser storage. This is an anonymous game. Multiple tabs can act as separate participants.
 
@@ -41,18 +47,21 @@ For integration checks, start `bun run dev:test` in another terminal. This separ
 - `node test/browser.js` runs desktop and phone-sized Chromium contexts with Playwright. Install its Chromium binary first if necessary using `bunx playwright install chromium`. Screenshots go to the temporary folder on macOS.
 - `node test/mobile.js` checks touch input, control sizes, overlays and rotation across 12 viewports in Chromium and WebKit. Install WebKit with `bunx playwright install webkit`. Pass the game URL as an argument to check the published layout as a spectator.
 - `node test/difficulty.js` checks one spectator, a deliberate miss, a win with touch controls, the shared score and a fresh start.
-- `node test/terrain.js` uses local test fixtures to render steep climbs and drops with towers at phone and desktop sizes and verifies six mobile impact and landing recaps. It captures the pivot and fall at fixed times on phone and desktop layouts.
+- `node test/terrain.js` uses local test fixtures to render steep climbs and drops with towers at phone and desktop sizes and verifies six mobile impact and landing recaps, including a separate reproduction of the crossing 032 ledge strike. It captures the pivot and fall at fixed times on phone and desktop layouts.
+- `node test/leaderboard.js` checks that two winning tabs sharing a browser earn only one daily credit.
 - `node test/rejoin.js` checks course and clock continuity after reconnection and invalid submissions. Run this with a fresh round and allow a round to finish before other checks.
 
 These checks establish local behavior. Production capacity depends on geography, timing, fan-out and provider limits. Benchmark production latency and watch for overloaded responses before a large launch.
 
 ## Deployment
 
-Published December 22, 2026 on Cloudflare Workers as [jump.asel.one](https://jump.asel.one/), with Static Assets and one SQLite-backed Durable Object. Landing physics release `c57c73dc-7251-4a6c-963d-368b299ab94a`. The custom domain is configured in `wrangler.jsonc`. The workers.dev and preview URLs are disabled. No application secrets are needed.
+Published December 22, 2026 on Cloudflare Workers as [jump.asel.one](https://jump.asel.one/), with Static Assets and one SQLite-backed Durable Object. Leaderboard, arc and ledge release `ac0f547c-8f8e-43d0-b4ac-6706190edbc8`. The custom domain is configured in `wrangler.jsonc`. The workers.dev and preview URLs are disabled. No application secrets are needed.
 
 For an authorized release, run `bun run build` for a dry run, then `bun run deploy`. Verify the production lobby with `node test/release.js`. It checks distinct WebKit and Chromium connections and matching generated courses and a shared round start without submitting drawings. Keep the load test on localhost.
 
-## Hosting estimate
+## Original hosting estimate
+
+The original scenarios below predate the daily leaderboard. Opening the leaderboard and refreshing it during play add messages and SQLite reads. Each credited driver also adds a database write and index updates. The figures below exclude this usage.
 
 Estimate dated December 22, 2026, in USD using [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/). These are scenarios, not an account bill.
 

@@ -117,6 +117,27 @@ export function landingPose(run,road,ms){
     y:radius-TIRE-100*fall-gravity*(1000*TRAVEL*fall)**2,angle:Math.PI/2+spin}
 }
 
+// Reveal the crest and just the first few units of descent, never touchdown.
+export function preview(run){
+  const span=run.apex-run.x
+  const steps=Math.max(2,Math.ceil(span/15))
+  const points=[]
+  for(let i=1;i<=steps;i++)points.push(run.x+span*i/steps)
+  const tail=run.tooLow?48:Math.min(48,(run.hit-run.apex)*.55)
+  for(let i=1;i<=3&&tail>=12;i++)points.push(run.apex+tail*i/3)
+  return points
+}
+
+// A strike on the vertical face or corner never supports the truck.
+// Recoil away from the wall, then tumble tail-first under gravity.
+export function ledgePose(run,ms){
+  const t=ms/1000
+  const angle=2.42*(1-Math.exp(-2.5*t*t))
+  const recoil=38*(1-Math.exp(-7*t))
+  return {x:run.stop-recoil+92*Math.min(0,Math.cos(angle)),
+    y:run.y(run.stop)-gravity*(TRAVEL*Math.max(0,ms-120))**2,angle}
+}
+
 export function plan(a,road) {
   const {x,h,bend}=a,length=x-LEFT
   const m=clamp(.05,Math.sqrt(4*gravity*(305-h)),h*(1.55+bend/80)/length)
@@ -150,15 +171,16 @@ export function plan(a,road) {
   const ledge=!tower&&hit<right&&sweep(y,pitch,right,Infinity,lift,Math.min(end,right))
   const impact=tower||ledge||null
   const touchdown=!impact&&disc>=0&&hit>=right?landing(hit-right,Math.sqrt(disc)):null
-  return {x,h,hit,y,pitch,impact,landing:touchdown,tooLow:disc<0,blocked:!!tower,stop:impact?.z??end,
+  return {x,h,apex,hit,y,pitch,impact,landing:touchdown,tooLow:disc<0,blocked:!!tower,stop:impact?.z??end,
     ok:!!touchdown&&!touchdown.tips&&hit<=right+width}
 }
-export function score(rows,road) {
+export function score(rows,road,onDelivery) {
   let saved=0,feature=null,nearest=Infinity
   for(const row of rows){
     const [id,x,h,bend]=row,run=plan({x,h,bend},road)
     if(!run.ok)continue
     saved++
+    onDelivery?.(id)
     const error=Math.abs(run.hit-road.right-road.width/2)
     if(error<nearest){nearest=error;feature=id}
   }

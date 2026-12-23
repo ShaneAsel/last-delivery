@@ -3,13 +3,13 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 const origin='http://127.0.0.1:8794'
-const url=origin.replace('http','ws')+'/live?course=3'
+const url=origin.replace('http','ws')+'/live?course=4'
 const sockets=[]
 async function join(token){
  const s=new WebSocket(url,{origin})
  sockets.push(s)
  await once(s,'open')
- s.send(token)
+ s.send(token+':'+token)
  const [raw]=await once(s,'message',{signal:AbortSignal.timeout(3000)})
  return [s,JSON.parse(raw)]
 }

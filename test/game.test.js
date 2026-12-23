@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {AXLE,TIRE,landingPose,valid,ramp,plan,score,starter} from '../public/game.js'
+import {preview,ledgePose,AXLE,TIRE,landingPose,valid,ramp,plan,score,starter} from '../public/game.js'
 import {generate,playtest} from '../generator.js'
 
 test('only finite bounded integer ramp messages',()=>{
@@ -146,4 +146,30 @@ test('the same touchdown depth can tip on a steep descent and recover on a flatt
  }
  assert(sameDepth(450).landing.tips)
  assert(sameDepth(650).ok)
+})
+
+test('crossing 032 tire strike falls away from the lip instead of hanging there',()=>{
+ const {road}=generate(32)
+ assert.equal(road.right,830)
+ assert.equal(road.lift,-19)
+ for(const h of [70,79,82]){
+   const f=plan(ramp(540,h),road)
+   assert(f.impact&&!f.blocked&&!f.landing&&!f.ok)
+   const initial=ledgePose(f,0),turn=ledgePose(f,380),fall=ledgePose(f,1000)
+   assert.equal(initial.x,f.stop)
+   assert.equal(initial.y,f.y(f.stop))
+   assert(turn.angle>0&&turn.y<initial.y&&turn.x<initial.x)
+   assert(fall.angle>Math.PI/2&&fall.y<road.lift-350)
+   assert.deepEqual(ledgePose(f,380),turn)
+ }
+})
+
+test('preview shows the crest and fades a little way down the arc',()=>{
+ for(const a of [starter(),ramp(540,81),ramp(540,145),ramp(650,199)]){
+   const f=plan(a,generate(32).road),points=preview(f)
+   assert(points.every((x,i)=>x>(points[i-1]??a.x)&&x<f.hit))
+   assert.equal(points.at(-4),f.apex)
+   const drop=f.y(f.apex)-f.y(points.at(-1))
+   assert(drop>0&&drop<8)
+ }
 })

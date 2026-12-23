@@ -95,3 +95,33 @@ dialog button{display:block;width:100%;position:sticky;bottom:0;background:#0936
  .phase .small{display:none}.phase{top:5px}
  .bottom{font-size:11px}.brand{font-size:15px}
 }
+#wbRanks{display:flex;align-items:center;gap:.5em;padding:0 6px 0 0;min-height:44px;font-size:clamp(11px,1.16vw,15px)}
+#wbRanks svg{width:1.25em;height:1.25em;color:var(--yellow)}
+#wbRanks span{border-bottom:1px dotted #c5e1ff88}
+#standings{overflow:hidden;width:min(92vw,430px);padding-inline:clamp(14px,4vw,24px);font-size:clamp(12px,3.5vw,15px);background:linear-gradient(#114bbb,#093693)}
+#standings h1{margin:5px 0 18px;font-size:clamp(22px,6vw,32px)}
+#standings p{font-size:.86em;color:var(--ice);margin:8px 0 14px}
+.rankRow{display:grid;grid-template-columns:4.2em 1fr auto;align-items:center;min-height:2.3em;gap:4px;border-bottom:1px solid #c5e1ff33}
+.rankRow span:last-child{text-align:right}
+.boardHead{border-bottom:1px solid #c5e1ff99;font-size:inherit}
+.boardHead span{font-size:.8em}
+#wbLeaders:empty::after{content:"Loading standings…"}
+#wbLeaders:not(:has(div)){padding:20px 0}
+#wbMine{border-top:1px solid #c5e1ff99;margin-top:12px}
+#wbMine .rankRow{min-height:3em}
+.yours{color:var(--yellow);font-weight:bold}
+@media(orientation:portrait) and (max-height:680px){
+ #wbRanks{font-size:10.5px}
+}
+#standings form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--top) - var(--bottom) - 34px)}
+#standings form>*{flex:none}
+#standings #wbLeaders{overflow-y:auto;overscroll-behavior:contain;flex:0 1 auto;min-height:0}
+@media(max-height:480px){
+ #standings{padding-top:10px}
+ #standings h1{font-size:20px;margin:0 0 2px}
+ #standings form>.small:first-child{display:none}
+ #standings form{font-size:12px;max-height:calc(100dvh - var(--top) - var(--bottom) - 26px)}
+ #standings p{margin:3px 0 6px}
+ #wbMine{margin-top:0}
+ #wbMine .rankRow{min-height:2.2em}
+}

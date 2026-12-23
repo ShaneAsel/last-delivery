@@ -31,5 +31,19 @@ try {
  assert.equal(sent.filter(x=>x.startsWith('[')).length,0)
  await Promise.all(pages.map(ready))
  for(const page of pages)assert.match(await page.locator('#wbTitle').textContent(),/Build your ramp/)
+ for(const p of [win,miss]){
+   await p.locator('#wbRanks').tap()
+   await p.waitForSelector('#wbMine .rankRow',{timeout:4000})
+   assert.equal(await p.locator('#wbMine span:last-child').textContent(),p===win?'1':'0')
+   assert(await p.locator('#wbLeaders .rankRow').count()>0)
+ }
+ const name=await win.locator('#wbMine span:nth-child(2)').textContent()
+ await win.reload()
+ await win.waitForFunction(()=>document.querySelector('#wbOnline').textContent.includes('online'))
+ await win.locator('#wbRanks').tap()
+ await win.waitForSelector('#wbMine .rankRow',{timeout:4000})
+ assert.equal(await win.locator('#wbMine span:last-child').textContent(),'1')
+ assert.equal(await win.locator('#wbMine span:nth-child(2)').textContent(),name)
+ console.log('Daily leaderboard credits only the winner and survives reload')
  console.log('Verified idle spectator, intentional miss, phone button win, shared score and fresh start')
 }finally{await browser.close()}

@@ -12,7 +12,7 @@ try{
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
  let local
- await page.routeWebSocket('**/live?course=3',ws=>{
+ await page.routeWebSocket('**/live?course=4',ws=>{
    ws.onMessage(()=>{local=ws})
  })
  await page.goto('http://127.0.0.1:8794')
@@ -54,10 +54,10 @@ try{
  console.log('Verified the phone recap for both ends of the truck, the lip, overshoot, tip and landing')
  // Stop the clock on the actual rendered pivot and fall, including a
  // late-joining player who receives an already locked drawing.
- const road={right:875,width:68,lift:0,mast:null}
- const shot=plan(ramp(540,110),road)
- const touchdown=DRAW+(shot.hit-180)/TRAVEL
- for(const [width,height] of [[390,844],[1440,900]]){
+ for(const [width,height,h] of [[390,844,110],[1440,900,110],[393,736,79]]){
+   const road=h===79?generate(32).road:{right:875,width:68,lift:0,mast:null}
+   const shot=plan(ramp(540,h),road)
+   const touchdown=DRAW+(shot.stop-180)/TRAVEL
    const frame=await browser.newPage({viewport:{width,height}})
    frame.on('pageerror',err=>errors.push(err.message))
    const clock=Date.now()
@@ -65,12 +65,12 @@ try{
    await frame.clock.pauseAt(clock+1000)
    let connect
    const socket=new Promise(resolve=>{connect=resolve})
-   await frame.routeWebSocket('**/live?course=3',ws=>ws.onMessage(()=>connect(ws)))
+   await frame.routeWebSocket('**/live?course=4',ws=>ws.onMessage(()=>connect(ws)))
    await frame.goto('http://127.0.0.1:8794')
    const replay=await socket
    const world={round:++round,road,total:0,meters:0,record:0,archive:[]}
    const now=Date.now(),lock={saved:0,total:0,meters:0,record:0,bonus:false}
-   replay.send(JSON.stringify({type:'hello',id:42,start:now-touchdown,now,count:1,world,rows:[[42,540,110,0]],lock}))
+   replay.send(JSON.stringify({type:'hello',id:42,start:now-touchdown,now,count:1,world,rows:[[42,540,h,0]],lock}))
    await frame.waitForFunction(n=>document.querySelector('#wbGap').textContent.endsWith(n),world.round,{polling:25,timeout:3000})
    for(const [name,ms] of [['pivot',390],['fall',515]]){
      await frame.clock.runFor(ms)

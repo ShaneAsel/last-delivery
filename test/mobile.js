@@ -38,13 +38,13 @@ for(const engine of [webkit,chromium]){
     const issues=await page.evaluate(()=>{
       const error=[],box=s=>document.querySelector(s).getBoundingClientRect()
       const collide=(a,b)=>a.width&&b.width&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
-      for(const el of document.querySelectorAll('.keys button,.top,.hint,.phase,.feed,.record,.brand,.online,.right,.actions')){
+      for(const el of document.querySelectorAll('.keys button,#wbRanks,.top,.hint,.phase,.feed,.record,.brand,.online,.right,.actions')){
         const r=el.getBoundingClientRect()
         if(!r.width)continue
         if(r.x<-.5||r.y<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5)error.push([el.className||el.id,'overflow',r.toJSON()])
         if(el.tagName==='BUTTON'&&(r.width<44||r.height<44))error.push([el.id,'target',r.toJSON()])
       }
-      for(const [a,b] of [['.brand','.phase'],['.phase','.right'],['.brand','.right'],['.online','.right'],['.hint','.keys'],['.feed','.hint'],['.feed','.keys']]){
+      for(const [a,b] of [['#wbRanks','.phase'],['.brand','.phase'],['.phase','.right'],['.brand','.right'],['.online','.right'],['.hint','.keys'],['.feed','.hint'],['.feed','.keys']]){
        if(collide(box(a),box(b)))error.push([a,b,'overlap'])
       }
       if(document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight)error.push('document scroll')
@@ -53,10 +53,22 @@ for(const engine of [webkit,chromium]){
     if(issues.length)errors.push([width,height,issues])
     if([320,390,844,568,768].includes(width))await page.screenshot({path:join(tmpdir(),'delivery-'+engine.name()+'-'+width+'.png'),scale:'css'})
     if([320,844,568].includes(width)){
+     await page.locator('#wbRanks').tap()
+     await page.waitForSelector('#wbMine .rankRow',{timeout:4000})
+     assert(await page.locator('#standings').isVisible())
+     assert(await page.locator('#standings').evaluate(el=>el.scrollWidth<=el.clientWidth))
+     assert(await page.evaluate(()=>{
+       const box=s=>document.querySelector(s).getBoundingClientRect()
+       return box('#wbLeaders').bottom<=box('#wbMine').top+1&&box('#wbMine').bottom<=box('#standings button').top+1
+          && box('#standings button').bottom<=innerHeight&&box('#wbLeaders').height>20
+     }))
+     await page.screenshot({path:join(tmpdir(),'daily-'+engine.name()+'-'+width+'.png'),scale:'css'})
+     await page.locator('#standings button').tap()
+     assert(!await page.locator('#standings').isVisible())
      await page.locator('#wbHelp').tap()
-     assert(await page.locator('dialog').isVisible())
-     await page.locator('dialog button').tap()
-     assert(!await page.locator('dialog').isVisible())
+     assert(await page.locator('#instructions').isVisible())
+     await page.locator('#instructions button').tap()
+     assert(!await page.locator('#instructions').isVisible())
     }
   }
   console.log(engine.name(),sizes.length,'mobile and tablet viewports',JSON.stringify(errors))

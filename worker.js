@@ -7,7 +7,7 @@ export default {
   fetch(request,env) {
     const url = new URL(request.url)
     if(url.pathname!=='/live')return new Response('Not found',{status:404})
-    if(url.searchParams.get('course')!=='3')return new Response('Reload Last Delivery',{status:426})
+    if(url.searchParams.get('course')!=='4')return new Response('Reload Last Delivery',{status:426})
     if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket required',{status:426})
     if(request.headers.get('Origin')!==url.origin)return new Response('Origin mismatch',{status:403})
     return env.LOBBY.getByName('world').fetch(request)
@@ -23,9 +23,12 @@ export class Lobby extends DurableObject {
     this.dirty = new Map()
     this.people = new Map()
     this.events = []
-    this.seq = 0;this.pulse=0
+    this.pulse=0
     this.sql = ctx.storage.sql
     this.sql.exec('CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, data TEXT)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS daily (driver TEXT PRIMARY KEY,id INTEGER,day TEXT,delivered INTEGER)')
+    this.sql.exec('CREATE INDEX IF NOT EXISTS standings ON daily(day,delivered DESC,id)')
+    this.seq=this.sql.exec('SELECT coalesce(max(id),0) AS last FROM daily').one().last
     this.world = JSON.parse(this.sql.exec('SELECT data FROM world WHERE id=1').toArray()[0]?.data ?? 'null') ?? initial
     // Retest the stored round with the current physics, keeping lobby scores.
     this.world.road=generate(this.world.round).road
@@ -49,9 +52,12 @@ export class Lobby extends DurableObject {
     const now=Date.now()
     if(typeof data!=='string'||data.length>96)return ws.close(1008,'Invalid input')
     if(!p.id){
-      if(!/^[a-f0-9-]{36}$/.test(data))return ws.close(1008,'Invalid session')
+      if(!/^[a-f0-9-]{36}:[a-f0-9-]{36}$/.test(data))return ws.close(1008,'Invalid session')
+      p.driver=data.slice(37)
       const old=this.people.get(data)
-      p.id=old?.id || ++this.seq
+      const known=this.sql.exec('SELECT id FROM daily WHERE driver=?',p.driver).toArray()[0]
+      const available=known&&![...this.people.values()].some(other=>other.id===known.id)
+      p.id=old?.id || (available?known.id:++this.seq)
       p.key=data
       if(old&&old!==p && old.socket)old.socket.close(1000,'Reconnected')
       p.socket=ws
@@ -62,6 +68,13 @@ export class Lobby extends DurableObject {
       return
     }
     if(this.people.get(p.key)!==p)return
+    if(data==='leaders'){
+      if(!p.asked||now-p.asked>=750){
+        p.asked=now
+        this.leaderboard(ws,p,now)
+      }
+      return
+    }
     if(now-p.last<180){
       if(++p.burst>8)ws.close(1008,'Slow down')
       return
@@ -102,10 +115,38 @@ export class Lobby extends DurableObject {
       try{ws.send(data)}catch{this.leave(ws)}
     }
   }
+  // Private browser keys never leave the server in a response. Only the
+  // generated public number and confirmed delivery count are displayed.
+  leaderboard(ws,p,now){
+    const day=new Date(now).toISOString().slice(0,10)
+    const top=this.sql.exec('SELECT id,delivered FROM daily WHERE day=? ORDER BY delivered DESC,id LIMIT 10',day).toArray()
+    const mine=this.sql.exec('SELECT id,delivered FROM daily WHERE day=? AND driver=?',day,p.driver).toArray()[0]
+    if(mine){
+      const higher=this.sql.exec('SELECT count(*) AS n FROM daily WHERE day=? AND delivered>?',day,mine.delivered).one()
+      mine.rank=higher.n+1
+    }
+    ws.send(JSON.stringify({type:'leaders',day,top,mine:mine??null}))
+  }
+  record(winners,now){
+    const day=new Date(now).toISOString().slice(0,10)
+    if(this.day!==day){
+      this.sql.exec('DELETE FROM daily WHERE day<>?',day)
+      this.day=day
+    }
+    if(!winners.size)return
+    // One credit per browser per crossing, even with multiple open tabs.
+    const credits=new Map()
+    for(const p of this.people.values())if(winners.has(p.id))credits.set(p.driver,p.id)
+    for(const [driver,id] of credits){
+      this.sql.exec(`INSERT INTO daily (driver,id,day,delivered) VALUES (?,?,?,1)
+        ON CONFLICT(driver) DO UPDATE SET delivered=delivered+1`,driver,id,day)
+    }
+  }
   advance(now){
     if(!this.lock&&now-this.start>=DRAW){
       const rows=Array.from(this.drawings.values())
-      const {saved,feature,bonus}=score(rows,this.world.road)
+      const winners=new Set()
+      const {saved,feature,bonus}=score(rows,this.world.road,id=>winners.add(id))
       const meters=saved?this.world.meters+(this.world.road.right-LEFT):(rows.length?0:this.world.meters)
       this.lock={saved,feature,bonus,meters,record:Math.max(meters,this.world.record),total:this.world.total+saved}
       const archive=feature?[this.drawings.get(feature),...this.world.archive].slice(0,4):this.world.archive
@@ -113,6 +154,7 @@ export class Lobby extends DurableObject {
       const round=this.world.round+1
       const {road}=generate(round)
       this.next={round,road,meters,record:this.lock.record,total:this.lock.total,archive}
+      this.record(winners,now)
       this.sql.exec('INSERT OR REPLACE INTO world (id,data) VALUES(1,?)',JSON.stringify(this.next))
       this.send({type:'lock',rows,lock:this.lock,round:this.world.round})
       this.dirty.clear()

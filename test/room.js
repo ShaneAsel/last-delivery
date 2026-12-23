@@ -16,16 +16,17 @@ async function until(predicate){
 }
 try{
  for(let i=0;i<count;i++){
-  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=3',{origin})
+  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=4',{origin})
   const client={ws}
   clients.push(client)
-  ws.on('open',()=>ws.send(crypto.randomUUID()))
+  ws.on('open',()=>ws.send(crypto.randomUUID()+':'+crypto.randomUUID()))
   ws.on('message',wire=>{
     bytes+=wire.length
     const m=JSON.parse(wire)
     if(m.type==='hello')client.id=m.id
     if(m.world){client.world=m.world;client.start=m.start}
     if(m.type==='lock')client.final=m
+    if(m.type==='leaders')client.board=m
     client.count=m.count
   })
   if(i%10===9)await wait(60)
@@ -80,6 +81,18 @@ try{
   assert.equal(c.world.total,lock.total)
   assert.deepEqual(c.world.road,first.world.road)
   assert.equal(c.start, first.start)
+ }
+ const sample=clients.slice(0,3)
+ for(const c of sample)c.ws.send('leaders')
+ await until(()=>sample.every(c=>c.board))
+ const board=sample[0].board
+ assert.equal(board.mine,null)
+ assert(board.top.length<=10&&board.top.length>=Math.min(10,lock.saved))
+ for(const {board:b} of sample.slice(1)){
+   assert.deepEqual(b.top,board.top)
+   assert.equal(b.mine.delivered,1)
+   if(b.top.at(-1).delivered===1)assert.equal(b.mine.rank,1+b.top.filter(a=>a.delivered>1).length)
+   assert(!JSON.stringify(b).includes('driver'))
  }
  console.log({count,round:n,sent,receivedBytes:bytes,total:lock.total,saved:lock.saved,tipped:tip?Math.ceil(count/5):0})
 } finally {for(const {ws} of clients)ws.close()}
