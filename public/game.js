@@ -14,31 +14,80 @@ export function valid(entry) {
   const [,x,h,b]=entry,a=ramp(x,h,b)
   return x===a.x && h===a.h && b===a.bend
 }
-// Model predictive driver. Choose a feasible approach speed. Once launched,
-// gravity and wind alone determine touchdown. A bad ramp can still miss.
-export function plan(a,road) {
-  const {x,h,bend}=a, length=x-LEFT
-  const m=clamp(.05,Math.sqrt(.0122*(305-h)),h*(1.55+bend/80)/length)
-  let best=Infinity, hit, gravity, speed, blocked
-  for(const v of [98,100,102]){
-    const g=.00305*(100/(v+road.wind))**2
-    // Use the descending root at the far deck's height. A negative
-    // discriminant means the truck never rises high enough to reach it.
-    const disc=m*m+4*g*(h-road.lift)
-    const landing=disc<0?x+m/(2*g):x+(m+Math.sqrt(disc))/(2*g)
-    const dx=road.mast?road.mast.x-x:0
-    const strike=!!road.mast && landing>=road.mast.x && h+m*dx-g*dx*dx<=road.mast.height
-    const error=Math.abs(landing-road.right-road.width/2)
-    const loss=(strike?1000:0)+error+Math.abs(v-100)*1.35+Math.max(0,h+m*m/(4*g)-302)*2
-    if(loss<best){best=loss;hit=landing;gravity=g;speed=v;blocked=strike}
+// World units. The front axle is the reference for both animation and scoring.
+export const AXLE=34, TIRE=12, HALF_CAP=15
+const gravity=.00305
+
+// Check both tires and the underside from the tail to the front bumper.
+// The chassis rises toward the nose, so its lowest overlap is on the left.
+function contact(z,bottom,angle,left,right,top){
+  const dx=Math.cos(angle),dy=Math.sin(angle)
+  const axle=bottom+TIRE
+  for(const offset of [0,-2*AXLE]){
+    const x=z+offset*dx,y=axle+offset*dy
+    const u=clamp(left,right,x),v=Math.min(y,top)
+    if((x-u)**2+(y-v)**2<=TIRE*TIRE)return {z,x:u,y:v}
   }
+  const d=Math.max(-58-AXLE,(left-z)/dx)
+  if(d<=59-AXLE && z+d*dx<=right && axle+d*dy<=top)
+    return {z,x:z+d*dx,y:axle+d*dy}
+}
+
+// Sweep in world space independent of frame rate. Refine the first impact
+// to subpixel precision so even a slow frame stops at the same place.
+function sweep(y,pitch,left,right,top,end){
+  const start=left-26
+  function check(z){
+    const bottom=y(z)
+    if(bottom>top+92)return
+    return contact(z,bottom,pitch(z),left,right,top)
+  }
+  for(let z=start;z<end+2;z+=2){
+    let collision=check(Math.min(end,z))
+    if(!collision)continue
+    let lo=z-2,hi=collision.z
+    for(let i=0;i<10;i++){
+      const mid=(lo+hi)/2,hit=check(mid)
+      if(hit){collision=hit;hi=mid}else lo=mid
+    }
+    return collision
+  }
+}
+
+export function plan(a,road) {
+  const {x,h,bend}=a,length=x-LEFT
+  const m=clamp(.05,Math.sqrt(4*gravity*(305-h)),h*(1.55+bend/80)/length)
+  const apex=x+m/(2*gravity)
   function y(z) {
     if(z<=LEFT)return 0
     if(z>x)return h+m*(z-x)-gravity*(z-x)**2
     const t=(z-LEFT)/length
     return h*t*t*(3-2*t)+m*length*t*t*(t-1)
   }
-  return {x,h,hit,speed,y,blocked,ok:!blocked&&hit>=road.right&&hit<=road.right+road.width}
+  // Follow the ramp with the rear axle, then level out past the apex.
+  function pitch(z){
+    if(z<=LEFT||z>=apex+AXLE)return 0
+    const front=y(z)
+    let lo=0,hi=1.1
+    for(let i=0;i<10;i++){
+      const angle=(lo+hi)/2
+      if(front-y(z-2*AXLE*Math.cos(angle))>2*AXLE*Math.sin(angle))lo=angle
+      else hi=angle
+    }
+    return lo
+  }
+  const {mast,right,width,lift}=road
+  const disc=m*m+4*gravity*(h-lift)
+  const hit=disc<0?apex:apex+Math.sqrt(disc)/(2*gravity)
+  // A short jump can fall away below the visible structure before reaching it.
+  const fall=apex+Math.sqrt((y(apex)+55)/gravity)
+  const end=hit<right?apex+Math.sqrt(Math.max(0,y(apex)-lift+55)/gravity):hit
+  const tower=mast&&sweep(y,pitch,mast.x-HALF_CAP,mast.x+HALF_CAP,mast.height,
+                          Math.min(fall,end,mast.x+HALF_CAP+92))
+  const ledge=!tower&&hit<right&&sweep(y,pitch,right,Infinity,lift,Math.min(end,right))
+  const impact=tower||ledge||null
+  return {x,h,hit,y,pitch,impact,tooLow:disc<0,blocked:!!tower,stop:impact?.z??end,
+    ok:!impact&&disc>=0&&hit>=right&&hit<=right+width}
 }
 export function score(rows,road) {
   let saved=0,feature=null,nearest=Infinity

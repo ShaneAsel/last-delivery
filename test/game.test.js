@@ -26,7 +26,7 @@ test('generated crossings are reproducible, playtested and accessible with phone
     assert(Math.abs(f.y(f.hit)-road.lift)<1e-8)
     if(road.mast)assert(f.y(road.mast.x)>road.mast.height)
    }
-   assert(Math.abs(f.speed-100)<=2)
+   assert(!("speed" in f)&&!("wind" in road))
    if(f.ok)winningSteps++
   }
   assert(winningSteps===report.phoneWins&&winningSteps>=2&&winningSteps<=6,'check crossing '+n)
@@ -46,7 +46,7 @@ test('reusing one drawing cannot solve the course',()=>{
  assert(successes/total>.15&&successes/total<.30)
 })
 test('one valid ramp is one parcel, no bonus for empty rounds',()=>{
- const road={right:875,width:88,wind:0,lift:0,mast:null}
+ const road={right:875,width:88,lift:0,mast:null}
  assert.equal(score([],road).bonus,false)
  const rows=[[9,505,127,0],[10,505,29,0]]
  assert.deepEqual(score(rows,road),{saved:1,feature:9,bonus:false})
@@ -54,7 +54,7 @@ test('one valid ramp is one parcel, no bonus for empty rounds',()=>{
 })
 
 test('the playtester rejects trivial, impossible and obstructed courses',()=>{
- const road={right:875,width:68,lift:0,wind:0,mast:null}
+ const road={right:875,width:68,lift:0,mast:null}
  assert(playtest(road))
  assert.equal(playtest({...road,right:665,width:400}),null)
  assert.equal(playtest({...road,lift:800}),null)
@@ -62,4 +62,40 @@ test('the playtester rejects trivial, impossible and obstructed courses',()=>{
  assert.equal(playtest(tower),null)
  assert.equal(plan(ramp(505,127),tower).blocked,true)
  assert.equal(score([[1,505,127,0]],tower).saved,0)
+})
+
+const crossing={right:875,width:68,lift:0,mast:null}
+test('front wheel scores on either flag and misses just outside',()=>{
+ const a=ramp(540,120),f=plan(a,crossing)
+ for(const d of [0,68,-.01,68.01]){
+  const run=plan(a,{...crossing,right:f.hit-d})
+  assert.equal(run.ok,d===0||d===68)
+  assert.equal(run.hit,f.hit)
+  if(d<0)assert(run.impact)
+  else assert.equal(run.stop,run.hit)
+ }
+})
+test('tower catches both a rising front tire and the descending tail',()=>{
+ for(const [x,center,height] of [[650,678,115],[540,728,67]]){
+  const a=ramp(x,110),mast={x:center,height}
+  const run=plan(a,{...crossing,mast})
+  assert(run.y(center)>height)
+  assert(run.blocked&&!run.ok)
+  assert.equal(run.stop,run.impact.z)
+  assert(Math.abs(run.impact.x-center)<=15)
+  if(x===650)assert.equal(run.impact.x,center-15)
+  else assert(Math.abs(run.impact.x+92-run.stop)<.01)
+  assert(plan(a,{...crossing,mast:{...mast,height:height-1}}).ok)
+  assert.equal(score([[1,a.x,a.h,0]],{...crossing,mast}).saved,0)
+ }
+})
+test('short jumps fall away or stop at the lip, overshoots touch down on the road',()=>{
+ const short=plan(starter(),crossing),lip=plan(ramp(540,105),crossing)
+ assert(!short.ok&&!short.impact&&short.stop<crossing.right)
+ assert(!lip.ok&&!lip.blocked&&lip.hit<lip.stop&&lip.stop<crossing.right)
+ assert.equal(lip.impact.x,crossing.right)
+ assert.equal(lip.impact.y,crossing.lift)
+ const long=plan(ramp(540,150),crossing)
+ assert(!long.ok&&!long.impact&&long.hit>crossing.right+crossing.width)
+ assert(Math.abs(long.y(long.stop)-crossing.lift)<1e-8)
 })

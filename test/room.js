@@ -16,7 +16,7 @@ async function until(predicate){
 }
 try{
  for(let i=0;i<count;i++){
-  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=1',{origin})
+  const ws=new WebSocket(origin.replace('http','ws')+'/live?course=2',{origin})
   const client={ws}
   clients.push(client)
   ws.on('open',()=>ws.send(crypto.randomUUID()))

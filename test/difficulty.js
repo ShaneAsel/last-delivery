@@ -26,7 +26,7 @@ try {
  await idle.waitForTimeout(200)
  assert.equal(await idle.locator('#wbTitle').textContent(),'Watching this round')
  assert.match(await win.locator('#wbTitle').textContent(),/Parcel delivered/)
- assert.match(await miss.locator('#wbTitle').textContent(),/m short|Clipped the tower/)
+ assert.match(await miss.locator('#wbTitle').textContent(),/m short|Too low|Hit the ledge|Clipped the tower/)
  for(const page of pages)assert.match(await page.locator('#wbSub').textContent(),/1 of 2 delivered/)
  assert.equal(sent.filter(x=>x.startsWith('[')).length,0)
  await Promise.all(pages.map(ready))

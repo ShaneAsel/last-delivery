@@ -3,7 +3,7 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 const origin='http://127.0.0.1:8794'
-const url=origin.replace('http','ws')+'/live?course=1'
+const url=origin.replace('http','ws')+'/live?course=2'
 const sockets=[]
 async function join(token){
  const s=new WebSocket(url,{origin})

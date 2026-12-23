@@ -16,10 +16,9 @@ function candidate(int){
   const right=int(730,987)
   const width=int(60,88)
   const lift=int(-48,68)
-  const wind=int(-11,12)
   const mast=right>=792&&int(0,99)<60
-    ? {x:int(678,right-86),height:int(54,164)} : null
-  return {right,width,lift,wind,mast}
+    ? {x:int(678,right-110),height:int(54,164)} : null
+  return {right,width,lift,mast}
 }
 
 // Sample the legal input space, including shallow and steep pen gestures.
@@ -69,7 +68,7 @@ export function generate(round){
     if(report)return {road,report,attempt}
   }
   // A bounded search prevents a bad run of candidates delaying a live round.
-  const road={right:875,width:68,lift:0,wind:0,mast:null}
+  const road={right:875,width:68,lift:0,mast:null}
   const report=playtest(road)
   if(!report)throw new Error('Reference crossing failed playtesting')
   return {road,report,attempt:17}

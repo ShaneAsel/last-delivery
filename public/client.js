@@ -1,4 +1,4 @@
-import {clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,ramp,alias,starter} from './game.js?course=1'
+import {AXLE,TIRE,HALF_CAP,clamp,LEFT as L,DRAW,FLIGHT,ROUND,plan,ramp,alias,starter} from './game.js?course=2'
 const pi=Math.PI
 const root=document.getElementById('ldWorld'),get=k=>root.querySelector('#wb'+k),canvas=get('Play'),c=canvas.getContext('2d'),paper=document.createElement('canvas'),p=paper.getContext('2d')
 const opt={ink:'#1046bb',highlight:'#ffdf55',traces:95,tags:11,grid:true}
@@ -63,16 +63,16 @@ function bridge(){
  for(const x of [R,R+road.width]){
   const flag=portrait?86:59
   line(p,[x,deck,x,deck-flag],snow,portrait?3:2)
-  poly(p,[x,deck-flag,x+Math.sign(road.wind||1)*flag*.42,deck-flag*.82,x,deck-flag*.65],snow)
+  poly(p,[x,deck-flag,x+(x===R?-1:1)*flag*.42,deck-flag*.82,x,deck-flag*.65],snow)
   dot(p,x,deck,4,ink,snow,1.6)
  }
- for(let i=0;i<11;i++)line(p,[R+i*road.width/11,deck-3,R+i*road.width/11+10,deck-3],snow,3)
+ for(let i=0;i<11;i++)line(p,[R+i*road.width/11,deck-3,R+(i+.68)*road.width/11,deck-3],snow,3)
  if(road.lift!==0){
   const delta=(road.lift>0?'+':'')+(road.lift/10).toFixed(1)+' m'
   label(p,delta,R+road.width/2,deck-(portrait?114:78),snow,portrait?34:17,'center')
  }
  if(road.mast){
-  const {x,height}=road.mast,top=B-height*rise,base=dy-20,half=portrait?15:11
+  const {x,height}=road.mast,top=B-height*rise,base=dy-20,half=HALF_CAP
   const accent='#ffb891'
   // The top of the striped cap is the clearance line for the wheel path.
   poly(p,[x-half,top,x+half,top,x+half,base,x-half,base],ink)
@@ -80,9 +80,8 @@ function bridge(){
     line(p,[x-half,y,x+half,y+half*2,x-half,y+half*2,x+half,y],accent,1.45)
   }
   for(const dx of [-half,half])line(p,[x+dx,top,x+dx,base],accent,2.2)
-  box(p,x-half-4,top,half*2+8,14,accent)
-  for(let d=-half;d<half;d+=9)line(p,[x+d-3,top+12,x+d+3,top+2],ink,3)
-  dot(p,x,top-9,4,accent)
+  box(p,x-half,top,half*2,14,accent)
+  for(let d=-half+5;d<half;d+=9)line(p,[x+d-3,top+12,x+d+3,top+2],ink,3)
  }
  for(let i=0;i<14;i++){
   const y=B-i*17*rise;line(p,[L-12,y,L-12+(i%5===0?16:7),y],'#e3f3ff99')
@@ -94,25 +93,36 @@ function stroke(v,col,w){
  const pts=[]
  for(let j=0;j<=36;j++){
   const t=j/36,x=L+(v.x-L)*t
-  pts.push(x,v.y(x))
+  pts.push(x,v.screen(x))
  }
  line(c,pts,col,w)
 }
-function truck(x,y,ang,col,scale,detail){
- if(portrait)scale*=detail?1.34:1.13
- c.save();c.translate(x,y);c.rotate(ang);c.scale(scale,scale)
+function truck(x,y,ang,col,detail){
+ // Project the axle line exactly. Keep the cab and tires recognizable
+ // when a tall viewport stretches the vertical drafting scale.
+ const dx=Math.cos(ang),dy=Math.sin(ang)*rise
+ const length=Math.hypot(dx,dy),radius=TIRE*clamp(.9,1.25,rise)
+ c.save();c.translate(x,y-TIRE*rise)
+ c.rotate(-Math.atan2(dy,dx));c.scale(length,clamp(.94,1.26,length*1.1))
+ c.translate(-AXLE,TIRE)
  const ink=opt.ink
  if(detail&&submitted)for(let i=0;i<4;i++)line(c,[-86+i*6,-15-i*5,-62,-15-i*5],snow,1.5,[14,3])
- box(c,-57,-16,114,10,ink)
+ box(c,-57,-16,114,4,ink)
  poly(c,[-58,-25,7,-25,7,-54,35,-54,52,-31,57,-28,57,-12,-58,-12],detail?col:ink,col,2.1)
  poly(c,[13,-49,33,-49,46,-31,13,-31],ink,col,1)
  line(c,[27,-50,27,-31],col,1.3)
  line(c,[-57,-19,6,-19,6,-26],ink,1.7)
- box(c,14,-27,8,2,ink);box(c,51,-24,6,5,snow);box(c,49,-14,10,4,snow)
+ box(c,14,-27,8,2,ink);box(c,51,-24,6,5,snow);box(c,49,-16,10,4,snow)
  poly(c,[-51,-26,-51,-62,-7,-62,-7,-26],detail?snow:ink,col,1.6)
  box(c,-34,-62,9,15,detail?ink:col);box(c,-45,-37,12,6,detail?ink:col)
- for(const z of [-34,34]){dot(c,z,-10,11,ink,col,2);dot(c,z,-10,5,col);dot(c,z,-10,2,ink)}
  c.restore()
+ for(const offset of [-2*AXLE,0]){
+  const u=x+offset*dx,v=y-offset*dy-radius
+  line(c,[u,v,u,y-offset*dy-TIRE*rise-2],col,6)
+  dot(c,u,v,radius-1,ink,col,2)
+  dot(c,u,v,detail&&offset===0?radius*.58:radius*.4,col)
+  dot(c,u,v,2,ink)
+ }
 }
 function arrow(x,y,col,tag,local=false){
  c.save();c.translate(x,y);const size=tagSize;c.scale(size,size)
@@ -135,7 +145,7 @@ function resize(){
 }
 function model(a){
  const f=plan(a,road)
- return {...f,y:z=>B-rise*f.y(z)}
+ return {...f,screen:z=>B-rise*f.y(z)}
 }
 function log(id,text){
  const row=document.createElement('div'),who=document.createElement('span')
@@ -189,7 +199,7 @@ function applyRows(rows,final){
  }
 }
 function connect(){
- const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live?course=1')
+ const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live?course=2')
  ws.onopen=()=>{lastPing=performance.now();ws.send(key)}
  ws.onmessage=e=>{
   if(socket!==ws)return
@@ -317,15 +327,10 @@ function drafts(others){
   }
   const r=model(ramp(x,h,a.bend))
   stroke(r,a.ink+(i<13?'ab':i<30?'57':'36'),i<13?1.6:1.1)
-  if(i<5){
-   const pts=[]
-   for(let u=r.x;u<Math.min(r.x+105,r.hit);u+=9)pts.push(u,r.y(u))
-   line(c,pts,a.ink+'46',1.15,[5,7])
-  }
-  if(i<35)tags.push([r.x,r.y(r.x),a.ink,a.id<0?'AI·'+(-a.id):alias(a.id)])
+  if(i<35)tags.push([r.x,r.screen(r.x),a.ink,a.id<0?'AI·'+(-a.id):alias(a.id)])
  }
  const named=[],ghost=[];const bounds=[
-  [me.x-7,f.y(f.x)-7,me.x+65*sz,f.y(f.x)+45*sz],
+  [me.x-7,f.screen(f.x)-7,me.x+65*sz,f.screen(f.x)+45*sz],
   [R-60,deck-(portrait?150:100),R+road.width+60,deck+12]
  ]
  if(road.mast){
@@ -335,45 +340,52 @@ function drafts(others){
  for(const [x,y,ink,tag] of tags){
    const box=[x-3,y-3,x+(32+tag.length*9.25)*sz,y+42*sz]
    if(bounds.some(z=>box[0]<z[2]+5&&box[2]>z[0]-5&&box[1]<z[3]+4&&box[3]>z[1]-4)){
-    if(x+18*sz<R-38&&Math.hypot(x-me.x,f.y(f.x)-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
+    if(x+18*sz<R-38&&Math.hypot(x-me.x,f.screen(f.x)-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
    }else if(bounds.length<=(small?5:opt.tags)){
     bounds.push(box);named.push([x,y,ink,tag])
    }
  }
  for(const a of ghost)arrow(...a)
  stroke(f,opt.highlight,portrait?6:4)
- for(let x=f.x+12;x<Math.min(f.hit,f.x+148);x+=13)dot(c,x,f.y(x),portrait?4.2:2.6,opt.highlight)
+ for(let x=f.x+16;x<=f.x+44;x+=14)dot(c,x,f.screen(x),portrait?4.2:2.6,opt.highlight)
  for(const a of named)arrow(...a)
- dot(c,f.x,f.y(f.x),portrait?12:7,opt.ink,opt.highlight,2.6)
- arrow(f.x,f.y(f.x),opt.highlight,'YOU',true)
- truck(submitted?180:140,B,0,opt.highlight,1.06,true)
+ dot(c,f.x,f.screen(f.x),portrait?12:7,opt.ink,opt.highlight,2.6)
+ arrow(f.x,f.screen(f.x),opt.highlight,'YOU',true)
+ truck(submitted?180:140,B,0,opt.highlight,true)
 }
-function fly(f,t,col,local){
- if(t<0||(!local&&t>1.08))return
- const end=f.blocked?road.mast.x:f.hit<R?Math.min(f.hit+92,R-20):Math.min(f.hit+55,1150)
- const x=180+(end-180)*Math.min(1,t)
- const grounded=!f.blocked&&x>=f.hit&&f.hit>=R
- let y=grounded?deck:f.y(x)
- let angle=grounded?0:Math.atan((f.y(x+1)-f.y(x-1))/2)
- if(grounded&&t<1)y+=3*Math.sin((x-f.hit)*.17)*Math.exp(-(x-f.hit)*.04)
- const crash=f.blocked?1:.89
- if(!f.ok&&t>crash){
-  if(t>crash+.2){
-   if(local&&!reduce.matches){
-    const k=(t-crash-.2)*.6
-    for(let j=0;j<16;j++){
-      const u=x+Math.sin(j*2.4)*k*142
-      const v=(f.blocked?f.y(end):deck)-k*260*(.6+.5*Math.cos(j*2.4))+k*k*420
-      if(v<H-90)box(c,u,v,4+j%5,4+j%4,col)
-    }
+function fly(f,ms,col,local){
+ if(ms<0)return
+ // The clock drives horizontal travel, independent of the outcome.
+ const travel=180+ms*.41
+ const stopped=travel>=f.stop
+ const landed=!f.impact&&f.hit>=R
+ const x=Math.min(travel,f.stop)
+ const y=f.y(x)
+ const impact=f.impact
+ if(stopped&&!local)return
+ if(stopped&&impact&&!reduce.matches){
+   const k=(travel-f.stop)/210
+   if(k<1)for(let j=0;j<16;j++){
+     const u=impact.x+Math.sin(j*2.4)*k*86
+     const v=B-rise*impact.y-k*185*(.6+.5*Math.cos(j*2.4))+k*k*215
+     box(c,u,v,4+j%5,4+j%4,col)
    }
-   return
-  }
-  y+=((t-crash)*80)**2;angle+=(t-crash)*12
  }
- if(y>H-75)return
- truck(x,y,angle,col,local?1.06:.46,local)
- if(local&&t<1)label(c,'YOU',clamp(60,1140,x),y-(portrait?123:85),col,16*tagSize,'center',700)
+ if(stopped&&!landed&&!impact)return
+ if(local){
+   if(stopped&&landed){
+     const roll=Math.min(1170-x,104,travel-x)
+     truck(x+roll,deck,0,col,true)
+     dot(c,x,deck,portrait?8:5,f.ok?opt.highlight:'#ffad8a',opt.ink,2)
+   }else{
+     truck(x,B-rise*y,f.pitch(x),col,true)
+     if(!stopped)label(c,'YOU',clamp(60,1140,x-AXLE),B-rise*(y+TIRE)-77,col,16*tagSize,'center',700)
+   }
+ }else{
+   c.save();c.globalAlpha=.32
+   truck(x,B-rise*y,f.pitch(x),col,false)
+   c.restore()
+ }
 }
 function result(others,t){
  const done=t>=FLIGHT
@@ -392,21 +404,21 @@ function result(others,t){
     const featured=a.id===lock.feature
     if(done&&!featured)continue
     stroke(f,a.ink+(featured?'cf':'56'),featured?2:1)
-    if(done&&featured)label(c,alias(a.id)+' / closest',f.x-6,f.y(f.x)-18,snow,15*tagSize,'center')
-    if(!done)fly(f,(t-i*8)/(1920+i%6*80),a.ink,false)
+    if(done&&featured)label(c,alias(a.id)+' / closest',f.x-6,f.screen(f.x)-18,snow,15*tagSize,'center')
+    if(!done)fly(f,t-i*6,a.ink,false)
    }
  }
  if(confirmed){
   const f=model(confirmed)
   stroke(f,opt.highlight,portrait?6:4)
-  fly(f,reduce.matches?1:t/2410,opt.highlight,true)
+  fly(f,reduce.matches?FLIGHT:t,opt.highlight,true)
   if(done&&!f.ok){
-   const x=f.blocked?road.mast.x:Math.min(f.hit,1180),y=(f.blocked?f.y(x):deck)-9,k=portrait?15:9
+   const x=f.impact?.x??f.hit,y=f.impact?B-rise*f.impact.y:f.tooLow?f.screen(x):deck,k=portrait?15:9
    line(c,[x-k,y-k,x+k,y+k],'#ffad8a',5)
    line(c,[x-k,y+k,x+k,y-k],'#ffad8a',5)
   }
  }else{
-  truck(140,B,0,opt.highlight,1.06,true)
+  truck(140,B,0,opt.highlight,true)
  }
  if(done&&played!=='end'){
    played='end'
@@ -449,10 +461,8 @@ function view(){
  c.drawImage(paper,0,0,1200,H)
  if(drafting){
   drafts(others)
-  const wind=road.wind===0?'Calm':(road.wind<0?'Headwind ':'Tailwind ')+Math.abs(road.wind)+' km/h'
-  message(!submitted?'Build your ramp  ·  '+wind:dirty||!confirmed?'Drawing…':(me.h/10).toFixed(1)+' m high  ·  '+wind,
-    !submitted?(road.mast?'Clear the striped tower':touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags'):
-    'Driver '+model(me).speed+' km/h  ·  Target '+(road.width/10).toFixed(1)+' m')
+  message(!submitted?'Build your ramp':dirty||!confirmed?'Drawing…':(me.h/10).toFixed(1)+' m high',
+    submitted?'Front wheel between the flags':road.mast?'Clear the striped tower':touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags')
  }else if(lock){
   result(others,elapsed-DRAW)
   const run=confirmed&&model(confirmed)
@@ -461,7 +471,7 @@ function view(){
    if(run){
     const short=run.hit<R
     const miss=short?R-run.hit:run.hit-R-road.width
-    result=run.ok?'+1  Parcel delivered':run.blocked?'Clipped the tower':(Math.max(1,Math.round(miss))/10).toFixed(1)+' m '+(short?'short':'too far')
+    result=run.ok?'+1  Parcel delivered':run.blocked?'Clipped the tower':run.impact?'Hit the ledge':run.tooLow?'Too low':(Math.max(1,Math.round(miss))/10).toFixed(1)+' m '+(short?'short':'too far')
    }
    message(result,people.size?lock.saved+' of '+people.size+' delivered'+(lock.bonus?'  ·  Bonus!':''):'Draw next round to launch')
   }else message(confirmed?'Follow your yellow truck':'Watching this round',confirmed?people.size+' player ramps':'No ramp submitted')

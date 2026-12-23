@@ -27,7 +27,7 @@ for(const engine of [webkit,chromium]){
      }
      canvas.setPointerCapture=capture
    })
-   await page.waitForFunction(()=>/Driver/.test(document.querySelector('#wbSub').textContent))
+   await page.waitForFunction(()=>/Front wheel/.test(document.querySelector('#wbSub').textContent))
    await page.touchscreen.tap(166,366)
    await page.locator('#wbLower').tap()
    await page.locator('#wbHigher').tap()

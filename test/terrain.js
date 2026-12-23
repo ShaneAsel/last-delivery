@@ -11,7 +11,7 @@ try{
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
  let local
- await page.routeWebSocket('**/live?course=1',ws=>{
+ await page.routeWebSocket('**/live?course=2',ws=>{
    ws.onMessage(()=>{local=ws})
  })
  await page.goto('http://127.0.0.1:8794')
@@ -29,6 +29,27 @@ try{
    await page.screenshot({path:join(tmpdir(),'ld-'+which+width+'.png')})
   }
  }
+ // Replay locked frames using exact boundary cases from the physics tests.
+ await page.setViewportSize({width:390,height:844})
+ let round=1500
+ for(const [name,x,h,mast,title] of [
+   ['tower',650,110,{x:678,height:115},'Clipped the tower'],
+   ['tail',540,110,{x:728,height:67},'Clipped the tower'],
+   ['lip',540,105,null,'Hit the ledge'],
+   ['long',540,150,null,'too far'],
+   ['land',540,120,null,'Parcel delivered']
+ ]){
+   const road={right:875,width:68,lift:0,mast}
+   const world={round:++round,road,total:0,meters:0,record:0,archive:[]}
+   const now=Date.now(),saved=Number(name==='land')
+   const lock={saved,total:saved,meters:0,record:0,bonus:false}
+   local.send(JSON.stringify({type:'hello',id:42,start:now-13000,now,count:1,world,rows:[[42,x,h,0]],lock}))
+   await page.waitForFunction(([n,t])=>document.querySelector('#wbGap').textContent.endsWith(n)
+     && document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[3]===255
+     && document.querySelector('#wbTitle').textContent.includes(t),[world.round,title],{timeout:3500})
+   await page.screenshot({path:join(tmpdir(),'ld-impact-'+name+'.png')})
+ }
+ console.log('Verified the phone recap for both ends of the truck, the lip, overshoot and landing')
  assert.deepEqual(errors,[])
  console.log('Steep tower fixtures rendered in portrait, landscape and desktop')
 }finally{await browser.close()}
