@@ -3,11 +3,13 @@ const pi=Math.PI
 const root=document.getElementById('ldWorld'),get=k=>root.querySelector('#wb'+k),canvas=get('Play'),c=canvas.getContext('2d'),paper=document.createElement('canvas'),p=paper.getContext('2d')
 const opt={ink:'#1046bb',highlight:'#ffdf55',traces:95,tags:11,grid:true}
 const snow='#eef7ff',blue='#a9d9ff',pal=['#9deaff','#efbaff','#ffb69b','#a2fff4','#ffc4e0','#c0ccff','#f2f9ff']
-let D,H,B,R,road=route(1),small,tagSize,world=null,lock=null,elapsed=0,start=0,myId=0
+let D,H,B,R,rise=1,portrait=false,road=route(1),small,tagSize,world=null,lock=null,elapsed=0,start=0,myId=0
 let me=ramp(505,127),confirmed=null,submitted=false,held=false,anchor=null,dirty=false,online=0
 let socket,retry=600,frameTime=0,lastSent=0,offset=0,lastPing=0,played='',muted=true,audio
 const people=new Map(),bots=[],key=crypto.randomUUID(),reduce=matchMedia('(prefers-reduced-motion: reduce)')
-let personal=Number(localStorage.getItem('personal'))||0
+let personal=0
+try{personal=Number(localStorage.getItem('personal'))||0}catch{}
+const touch=matchMedia('(pointer:coarse)')
 function line(g,pts,col,w=1,dash=[]){g.beginPath();g.setLineDash(dash);for(let i=0;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);g.strokeStyle=col;g.lineWidth=w;g.stroke();g.setLineDash([])}
 function poly(g,pts,col,edge,w=1){g.beginPath();for(let i=0;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);g.closePath();g.fillStyle=col;g.fill();if(edge){g.strokeStyle=edge;g.lineWidth=w;g.stroke()}}
 function box(g,x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
@@ -18,8 +20,10 @@ function dimensions(){
 }
 function bridge(){
  H=dimensions()
- D=clamp(.85,2,root.clientWidth*devicePixelRatio/1200)
- B=Math.round(H*(small?.55:.61))
+ D=Math.min(clamp(.65,2,root.clientWidth*devicePixelRatio/1200),Math.sqrt(2800000/(H*1200)))
+ B=Math.round(H*(portrait?.54:.61))
+ // Only the drafting projection changes. Identical inputs have identical landings.
+ rise=portrait ? clamp(1,2.55,(B-H*.28)/320) : clamp(.72,1,H/683)
  const ink=opt.ink
  root.style.setProperty('--yellow',opt.highlight);root.style.background=ink
  canvas.width=paper.width=D*1200;canvas.height=paper.height=D*H
@@ -46,7 +50,7 @@ function bridge(){
   for(let i=0;i<8;i++)line(p,[pier-45+i*11,B+90,pier-51+i*11,B+147],'#cdeeff55',.95,[4,4])
   line(p,[x,B-19,end,B-19],'#b0ddff7a',.95,[12,5,2,5])
  }
- const dy=B+111
+ const dy=B+(portrait?151:111)
  for(const x of [L,R]){
   line(p,[x,B-14,x,dy+12],'#c3e6ffae',1,[4,4])
   const s=x===L?1:-1
@@ -54,18 +58,19 @@ function bridge(){
  }
  const mid=(L+R)/2
  line(p,[L,dy,mid-72,dy],'#c3e6ffba');line(p,[mid+72,dy,R,dy],'#c3e6ffba')
- label(p,((R-L)/10).toFixed(1)+' m',mid,dy+6,'#def0ff',small?32:17,'center')
+ label(p,((R-L)/10).toFixed(1)+' m',mid,dy+6,'#def0ff',small?Math.min(41,14400/root.clientWidth):17,'center')
  for(const x of [R,R+road.width]){
-  line(p,[x,B,x,B-59],snow,2)
-  poly(p,[x,B-59,x+30,B-49,x,B-39],snow)
+  const flag=portrait?86:59
+  line(p,[x,B,x,B-flag],snow,portrait?3:2)
+  poly(p,[x,B-flag,x+flag*.5,B-flag*.82,x,B-flag*.65],snow)
   dot(p,x,B,4,ink,snow,1.6)
  }
  for(let i=0;i<11;i++)line(p,[R+i*road.width/11,B-3,R+i*road.width/11+10,B-3],snow,3)
  for(let i=0;i<14;i++){
-  const y=B-i*17;line(p,[L-12,y,L-12+(i%5===0?16:7),y],'#e3f3ff99')
+  const y=B-i*17*rise;line(p,[L-12,y,L-12+(i%5===0?16:7),y],'#e3f3ff99')
   if(i%5===0&&i>0&&!small)label(p,(i*1.7).toFixed(1),L-22,y+5,'#c1e3ffac',13,'right')
  }
- line(p,[L,B,L,B-232],'#c3edff91',1,[5,5])
+ line(p,[L,B,L,B-232*rise],'#c3edff91',1,[5,5])
 }
 function stroke(v,col,w){
  const pts=[]
@@ -76,6 +81,7 @@ function stroke(v,col,w){
  line(c,pts,col,w)
 }
 function truck(x,y,ang,col,scale,detail){
+ if(portrait)scale*=detail?1.34:1.13
  c.save();c.translate(x,y);c.rotate(ang);c.scale(scale,scale)
  const ink=opt.ink
  if(detail)for(let i=0;i<4;i++)line(c,[-86+i*6,-15-i*5,-62,-15-i*5],snow,1.5,[14,3])
@@ -102,13 +108,15 @@ function arrow(x,y,col,tag,local=false){
 }
 
 function resize(){
- small=root.clientWidth<=680
- tagSize=clamp(.94,2.25,1040/root.clientWidth)
+ small=root.clientWidth<=760
+ portrait=small&&root.clientHeight>root.clientWidth
+ held=false;previous=null
+ tagSize=clamp(.94,2.7,990/root.clientWidth)
  bridge()
 }
 function model(a){
  const f=plan(a,road)
- return {...f,y:z=>B-f.y(z)}
+ return {...f,y:z=>B-rise*f.y(z)}
 }
 function log(id,text){
  const row=document.createElement('div'),who=document.createElement('span')
@@ -202,7 +210,7 @@ function connect(){
   get('Online').textContent='Reconnecting…'
   get('Time').textContent='—';get('Phase').textContent='Offline'
   message('Connection lost','Rejoining the road…')
-  setTimeout(connect,retry);retry=Math.min(8000,retry*1.6)
+  setTimeout(()=>{if(socket===ws)connect()},retry);retry=Math.min(8000,retry*1.6)
  }
 }
 function tone(from,to,duration){
@@ -214,8 +222,8 @@ function tone(from,to,duration){
  osc.connect(gain).connect(audio.destination);osc.start();osc.stop(t+duration)
 }
 function send(){
- if(!dirty||!world||lock||socket.readyState!==1)return
- if(performance.now()-lastSent<500)return
+ if(!dirty||!world||lock||elapsed>=DRAW||socket.readyState!==1)return
+ if(performance.now()-lastSent<(DRAW-elapsed<350?215:500))return
  socket.send(JSON.stringify([world.round,me.x,me.h,me.bend]))
  dirty=false;lastSent=performance.now()
 }
@@ -225,10 +233,16 @@ function aim(x,h,bend=0){
 }
 function point(e){
  const r=canvas.getBoundingClientRect()
- return {x:(e.clientX-r.left)*1200/r.width,h:B-(e.clientY-r.top)*H/r.height}
+ return {x:(e.clientX-r.left)*1200/r.width,h:(B-(e.clientY-r.top)*H/r.height)/rise}
 }
 function drag(e){
  const {x,h}=point(e)
+ if(anchor.relative){
+   const dx=(e.clientX-anchor.px)*1200/root.clientWidth
+   const dy=(anchor.py-e.clientY)*1200/root.clientWidth
+   if(Math.hypot(dx,dy)>5)aim(anchor.tip.x+dx*.62,anchor.tip.h+dy*.55/rise,anchor.tip.bend)
+   return
+ }
  // A curved drag changes the exit tangent. A single tap sets the tip.
  if(x>anchor.x+8){anchor.sample=(anchor.sample??0)*.65+.35*(h-anchor.h)/(x-anchor.x)}
  const bend=(anchor.sample===undefined?0:(anchor.sample-h/Math.max(105,x-L))*33)
@@ -239,10 +253,14 @@ canvas.onpointerdown=e=>{
  if(!world||elapsed>=DRAW||!e.isPrimary)return
  previous=null
  held=true;canvas.setPointerCapture(e.pointerId);anchor=point(e)
- if(anchor.x>L+45)drag(e)
+ if(e.pointerType==='touch' && anchor.h<0){
+   anchor={relative:true,px:e.clientX,py:e.clientY,tip:me}
+ }else if(anchor.x>L+45)drag(e)
 }
 canvas.onpointermove=e=>{if(e.isPrimary&&held)drag(e)}
 canvas.onlostpointercapture=()=>{held=false}
+canvas.onpointercancel=()=>{held=false}
+canvas.oncontextmenu=e=>e.preventDefault()
 get('Lower').onclick=()=>aim(me.x,me.h-10,me.bend)
 get('Higher').onclick=()=>aim(me.x,me.h+10,me.bend)
 const dialog=document.getElementById('instructions')
@@ -285,23 +303,23 @@ function drafts(others){
    for(let u=r.x;u<Math.min(1140,r.hit);u+=9)pts.push(u,r.y(u))
    line(c,pts,a.ink+'46',1.15,[5,7])
   }
-  if(i<35)tags.push([x,B-h,a.ink,a.id<0?'AI·'+(-a.id):alias(a.id)])
+  if(i<35)tags.push([r.x,r.y(r.x),a.ink,a.id<0?'AI·'+(-a.id):alias(a.id)])
  }
- const named=[],ghost=[];const bounds=[[me.x-7,B-me.h-7,me.x+65*sz,B-me.h+45*sz]]
+ const named=[],ghost=[];const bounds=[[me.x-7,f.y(f.x)-7,me.x+65*sz,f.y(f.x)+45*sz]]
  for(const [x,y,ink,tag] of tags){
    const box=[x-3,y-3,x+(32+tag.length*9.25)*sz,y+42*sz]
    if(bounds.some(z=>box[0]<z[2]+5&&box[2]>z[0]-5&&box[1]<z[3]+4&&box[3]>z[1]-4)){
-    if(Math.hypot(x-me.x,B-me.h-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
+    if(Math.hypot(x-me.x,f.y(f.x)-y)>78&&bounds.length<10)ghost.push([x,y,ink+'78'])
    }else if(bounds.length<=(small?5:opt.tags)){
     bounds.push(box);named.push([x,y,ink,tag])
    }
  }
  for(const a of ghost)arrow(...a)
- stroke(f,opt.highlight,4)
- for(let x=f.x+12;x<f.hit&&x<1190;x+=13)dot(c,x,f.y(x),2.6,opt.highlight)
+ stroke(f,opt.highlight,portrait?6:4)
+ for(let x=f.x+12;x<f.hit&&x<1190;x+=13)dot(c,x,f.y(x),portrait?4.2:2.6,opt.highlight)
  for(const a of named)arrow(...a)
- dot(c,f.x,B-f.h,7,opt.ink,opt.highlight,2.6)
- arrow(f.x,B-f.h,opt.highlight,'YOU',true)
+ dot(c,f.x,f.y(f.x),portrait?12:7,opt.ink,opt.highlight,2.6)
+ arrow(f.x,f.y(f.x),opt.highlight,'YOU',true)
  truck(140+elapsed*.004,B,0,opt.highlight,1.06,true)
 }
 function fly(f,t,col,local){
@@ -328,7 +346,7 @@ function fly(f,t,col,local){
  }
  if(y>H-75)return
  truck(x,y,angle,col,local?1.06:.46,local)
- if(local&&t<1)label(c,'YOU',x,y-85,col,16*tagSize,'center',700)
+ if(local&&t<1)label(c,'YOU',clamp(60,1140,x),y-(portrait?123:85),col,16*tagSize,'center',700)
 }
 function result(others,t){
  const done=t>=FLIGHT
@@ -347,20 +365,20 @@ function result(others,t){
     const featured=a.id===lock.feature
     if(done&&!featured)continue
     stroke(f,a.ink+(featured?'cf':'56'),featured?2:1)
-    if(done&&featured)label(c,alias(a.id)+' / closest',f.x-6,B-f.h-18,snow,15*tagSize,'center')
+    if(done&&featured)label(c,alias(a.id)+' / closest',f.x-6,f.y(f.x)-18,snow,15*tagSize,'center')
     if(!done)fly(f,(t-i*8)/(1920+i%6*80),a.ink,false)
    }
  }
  if(confirmed){
   const f=model(confirmed)
-  stroke(f,opt.highlight,4)
+  stroke(f,opt.highlight,portrait?6:4)
   fly(f,reduce.matches?1:t/2410,opt.highlight,true)
  }
  if(done&&played!=='end'){
    played='end'
    if(confirmed){
     if(model(confirmed).ok){
-     personal++;localStorage.setItem('personal',String(personal));tone(510,1100,.4)
+     personal++;try{localStorage.setItem('personal',String(personal))}catch{};tone(510,1100,.4)
     }else tone(220,54,.48)
    }
    if(lock.feature)log(lock.feature,'landed closest')
@@ -399,7 +417,7 @@ function view(){
   drafts(others)
   const f=model(me)
   message(!submitted?'Your ramp is yellow':dirty||!confirmed?'Drawing…':f.ok?'On target':f.hit<R?'Falling short':'Overshooting',
-    !submitted?'Drag to aim between the flags':'Driver '+f.speed+' km/h  ·  Wind '+(road.wind>0?'+':'')+road.wind)
+    !submitted?(touch.matches?'Drag below the bridge to aim':'Drag to aim between the flags'):'Driver '+f.speed+' km/h  ·  Wind '+(road.wind>0?'+':'')+road.wind)
  }else if(lock){
   result(others,elapsed-DRAW)
   const success=confirmed&&model(confirmed).ok
@@ -410,7 +428,7 @@ function view(){
  c.restore()
 }
 function frame(t){
- if(world&&t-frameTime>=1000/(reduce.matches?14:50)){
+ if(world&&t-frameTime>=1000/(reduce.matches?14:touch.matches?40:50)){
   frameTime=t;elapsed=Math.max(0,performance.now()+offset-start)
   if(!document.hidden){send();view()}
   if(performance.now()-lastPing>15000)socket.close()
@@ -418,7 +436,12 @@ function frame(t){
  requestAnimationFrame(frame)
 }
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&socket?.readyState===1&&performance.now()-lastPing>3000){lastPing=performance.now();socket.send('sync')}
+ if(document.hidden){held=false;return}
+ if(socket?.readyState===1&&performance.now()-lastPing>3000){
+   lastPing=performance.now()
+   socket.send('sync')
+ }
 })
+window.addEventListener('pageshow',e=>{if(e.persisted&&socket.readyState===WebSocket.CLOSED)connect()})
 new ResizeObserver(resize).observe(root)
 R=route(1).right;resize();c.drawImage(paper,0,0,1200,H);connect();requestAnimationFrame(frame)
